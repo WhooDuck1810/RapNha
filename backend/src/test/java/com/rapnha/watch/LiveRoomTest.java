@@ -1,0 +1,202 @@
+package com.rapnha.watch;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.rapnha.room.HostToken;
+import org.junit.jupiter.api.Test;
+
+class LiveRoomTest {
+
+	private static final String VIDEO = "M7lc1UVf-VE";
+
+	private static final String OTHER_LINK = "https://youtu.be/aqz-KE-bpKQ";
+
+	private final String hostToken = HostToken.generate();
+
+	private final LiveRoom room = new LiveRoom("Rạp nhà", VIDEO, HostToken.hash(hostToken), 0);
+
+	@Test
+	void seatsSixPeopleAndRejectsTheSeventh() {
+		for (int i = 1; i <= 6; i++) {
+			assertThat(join("Bạn " + i, 0).self().seat()).isEqualTo("A" + i);
+		}
+		assertWatchError("ROOM_FULL", () -> join("Bạn 7", 0));
+	}
+
+	@Test
+	void hostIsDecidedByTokenNotNickname() {
+		assertThat(join("Duc", null, "sai-token", 0).self().host()).isFalse();
+		assertThat(join("Khác", null, hostToken, 0).self().host()).isTrue();
+		assertThat(join("Tab thứ hai", null, hostToken, 0).self().host()).isFalse();
+	}
+
+	@Test
+	void hostKeepsTheRoleAcrossReconnects() {
+		TestClient host = join("Chủ", null, hostToken, 0);
+		TestClient sameBrowser = join("Tab thứ hai", null, hostToken, 0);
+
+		// Cả hai cùng mất kết nối, tab thứ hai nối lại trước
+		room.disconnect(host.id, host, 1_000);
+		room.disconnect(sameBrowser.id, sameBrowser, 1_000);
+		assertThat(join("Tab thứ hai", sameBrowser.welcome().memberToken(), hostToken, 2_000).self().host()).isFalse();
+		assertThat(join("Chủ", host.welcome().memberToken(), hostToken, 3_000).self().host()).isTrue();
+	}
+
+	@Test
+	void hostCanReturnFromANewTab() {
+		TestClient host = join("Chủ", null, hostToken, 0);
+		room.disconnect(host.id, host, 1_000);
+		assertThat(join("Chủ", null, hostToken, 2_000).self().host()).isTrue();
+	}
+
+	@Test
+	void reconnectingKeepsTheSeatUntilTheHoldExpires() {
+		join("An", 0);
+		TestClient binh = join("Bình", 0);
+		room.disconnect(binh.id, binh, 1_000);
+		room.releaseExpiredSeats(1_000 + LiveRoom.SEAT_HOLD_MILLIS - 1);
+
+		TestClient again = join("Bình", binh.welcome().memberToken(), null, 50_000);
+		assertThat(again.id).isEqualTo(binh.id);
+		assertThat(again.self().seat()).isEqualTo("A2");
+
+		room.disconnect(again.id, again, 60_000);
+		room.releaseExpiredSeats(60_000 + LiveRoom.SEAT_HOLD_MILLIS);
+		assertThat(join("Chi", 200_000).self().seat()).isEqualTo("A2");
+	}
+
+	@Test
+	void lateDisconnectOfReplacedConnectionIsIgnored() {
+		TestClient first = join("An", 0);
+		TestClient second = join("An", first.welcome().memberToken(), null, 100);
+		assertThat(first.closed).isTrue();
+
+		room.disconnect(first.id, first, 200);
+		assertThat(join("Bình", 300).welcome().members()).allMatch(MemberView::connected);
+		assertThat(second.closed).isFalse();
+	}
+
+	@Test
+	void lateJoinerGetsStateToComputeCurrentPosition() {
+		TestClient an = join("An", 0);
+		room.handle(an.id, new ClientMessage.Seek(1, 30), 1_000);
+		room.handle(an.id, new ClientMessage.Play(1), 2_000);
+
+		assertThat(join("Bình", 12_000).welcome().playback().positionAt(12_000)).isEqualTo(40);
+	}
+
+	@Test
+	void lockBlocksGuestsButNotHost() {
+		TestClient host = join("Chủ", null, hostToken, 0);
+		TestClient guest = join("Khách", 0);
+		assertWatchError("HOST_ONLY", () -> room.handle(guest.id, new ClientMessage.SetLock(true), 0));
+
+		room.handle(host.id, new ClientMessage.SetLock(true), 0);
+		assertWatchError("LOCKED", () -> room.handle(guest.id, new ClientMessage.Play(1), 0));
+
+		room.handle(host.id, new ClientMessage.Play(1), 0);
+		assertThat(guest.last(ServerMessage.PlaybackChanged.class).playback().playing()).isTrue();
+	}
+
+	@Test
+	void kickedPersonCannotComeBackWithTheSameToken() {
+		TestClient host = join("Chủ", null, hostToken, 0);
+		TestClient guest = join("Khách", 0);
+		assertWatchError("HOST_ONLY", () -> room.handle(guest.id, new ClientMessage.Kick(host.id), 0));
+
+		room.handle(host.id, new ClientMessage.Kick(guest.id), 0);
+
+		assertThat(guest.closed).isTrue();
+		assertThat(guest.last(ServerMessage.Error.class).code()).isEqualTo("KICKED");
+		assertWatchError("KICKED", () -> join("Khách", guest.welcome().memberToken(), null, 0));
+	}
+
+	@Test
+	void endedFromEveryClientAdvancesTheQueueOnlyOnce() {
+		TestClient an = join("An", 0);
+		TestClient binh = join("Bình", 0);
+		room.handle(an.id, new ClientMessage.QueueAdd(OTHER_LINK), 0);
+		room.handle(an.id, new ClientMessage.QueueAdd(OTHER_LINK), 0);
+		room.handle(an.id, new ClientMessage.Play(1), 0);
+
+		room.handle(an.id, new ClientMessage.Ended(1), 9_000);
+		room.handle(binh.id, new ClientMessage.Ended(1), 9_050);
+
+		assertThat(binh.last(ServerMessage.PlaybackChanged.class).playback().seq()).isEqualTo(2);
+		assertThat(binh.last(ServerMessage.QueueChanged.class).queue()).hasSize(1);
+	}
+
+	@Test
+	void addingAVideoAfterTheEndStartsIt() {
+		TestClient an = join("An", 0);
+		room.handle(an.id, new ClientMessage.Play(1), 0);
+		room.handle(an.id, new ClientMessage.Ended(1), 9_000);
+		assertThat(an.last(ServerMessage.PlaybackChanged.class).playback().playing()).isFalse();
+
+		room.handle(an.id, new ClientMessage.QueueAdd(OTHER_LINK), 10_000);
+
+		Playback playback = an.last(ServerMessage.PlaybackChanged.class).playback();
+		assertThat(playback.videoId()).isEqualTo("aqz-KE-bpKQ");
+		assertThat(playback.playing()).isTrue();
+	}
+
+	@Test
+	void rejectsUnknownReactionsAndBadLinks() {
+		TestClient an = join("An", 0);
+		assertWatchError("INVALID_REACTION", () -> room.handle(an.id, new ClientMessage.Reaction("<b>"), 0));
+		assertWatchError("INVALID_LINK",
+				() -> room.handle(an.id, new ClientMessage.QueueAdd("https://example.com"), 0));
+	}
+
+	private TestClient join(String nickname, long now) {
+		return join(nickname, null, null, now);
+	}
+
+	private TestClient join(String nickname, String memberToken, String token, long now) {
+		TestClient client = new TestClient();
+		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, token), client, now);
+		return client;
+	}
+
+	private static void assertWatchError(String code, Runnable action) {
+		assertThatExceptionOfType(WatchException.class).isThrownBy(action::run)
+			.satisfies((ex) -> assertThat(ex.getCode()).isEqualTo(code));
+	}
+
+	private static class TestClient implements MessageSender {
+
+		private final List<ServerMessage> received = new ArrayList<>();
+
+		private String id;
+
+		private boolean closed;
+
+		@Override
+		public void send(ServerMessage message) {
+			received.add(message);
+		}
+
+		@Override
+		public void close() {
+			closed = true;
+		}
+
+		ServerMessage.Welcome welcome() {
+			return last(ServerMessage.Welcome.class);
+		}
+
+		MemberView self() {
+			return welcome().members().stream().filter((m) -> m.id().equals(id)).findFirst().orElseThrow();
+		}
+
+		<T extends ServerMessage> T last(Class<T> type) {
+			return received.stream().filter(type::isInstance).map(type::cast).reduce((a, b) -> b).orElseThrow();
+		}
+
+	}
+
+}

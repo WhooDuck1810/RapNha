@@ -2,7 +2,16 @@
 
 Web app riêng tư để xem YouTube cùng bạn bè: đồng bộ video, chat, reaction và video call tối đa 6 người.
 
-Hiện tại repo mới có phần khung: trang chủ, API health check và migration đầu tiên. Phòng xem sẽ làm ở bước sau.
+Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển và mời người ra khỏi phòng. Video call chưa làm.
+
+## Phòng xem hoạt động thế nào
+
+- Server giữ trạng thái chuẩn (video, vị trí, đang phát hay không, thời điểm cập nhật). Client không gửi vị trí của mình, chỉ gửi lệnh như `play`, `pause`, `seek` qua WebSocket `/ws`.
+- Mỗi client ước lượng độ lệch đồng hồ với server bằng ping/pong, tự tính vị trí đúng, và chỉ seek khi lệch quá 0,4 giây.
+- Quyền chủ phòng đi theo token bí mật lưu trong trình duyệt của người tạo phòng, không theo tên. Mất kết nối thì ghế được giữ 60 giây.
+- Trạng thái đang xem, ghế và chat chỉ nằm trong bộ nhớ của backend. Khởi động lại backend thì phòng vẫn còn nhưng quay về video đầu tiên ở giây 0.
+
+Code chính nằm ở `backend/src/main/java/com/rapnha/watch/LiveRoom.java` và `frontend/src/app/room/player/player.ts`.
 
 ## Công nghệ
 
@@ -67,6 +76,8 @@ Tất cả chỉ mở trên `127.0.0.1` hoặc `localhost`.
 PostgreSQL dùng 5433 để không đụng bản cài sẵn trên máy ở 5432.
 
 ## Test và build
+
+Integration test của backend tự mở một PostgreSQL riêng bằng Testcontainers, nên cần Docker đang chạy.
 
 ```powershell
 cd backend

@@ -1,0 +1,66 @@
+@if (entered()) {
+  <div class="page">
+    <header>
+      <a class="brand" routerLink="/">RapNha</a>
+      <h1>{{ room.roomName() }}</h1>
+      @if (room.isHost()) {
+        <button
+          type="button"
+          [attr.aria-pressed]="room.locked()"
+          (click)="room.send({ type: 'setLock', locked: !room.locked() })"
+        >
+          {{ room.locked() ? 'Mở khoá điều khiển' : 'Khoá điều khiển' }}
+        </button>
+      } @else if (room.locked()) {
+        <span class="lock-note">Chủ phòng đang khoá điều khiển</span>
+      }
+      <button type="button" class="ticket" (click)="copyCode()">
+        <span class="code">{{ roomCode() }}</span>
+        <span class="hint" aria-live="polite">{{ copyLabel() }}</span>
+      </button>
+    </header>
+
+    <div class="stage">
+      <app-player />
+      <p class="notice" role="status">
+        @if (room.status() === 'reconnecting') {
+          Mất kết nối, đang nối lại…
+        } @else {
+          {{ room.notice() }}
+        }
+      </p>
+      <app-seats />
+    </div>
+    <app-side-panel />
+  </div>
+} @else {
+  <main class="door">
+    <a class="brand" routerLink="/">RapNha</a>
+    @if (room.status() === 'closed') {
+      <h1>Bạn không còn ở trong phòng</h1>
+      <p role="alert">{{ room.closedReason() }}</p>
+      <a routerLink="/">Về trang chủ</a>
+    } @else if (lookupError()) {
+      <h1>Không vào được phòng</h1>
+      <p role="alert">{{ lookupError() }}</p>
+      <a routerLink="/">Về trang chủ</a>
+    } @else if (room.status() === 'connecting') {
+      <p role="status">Đang vào phòng…</p>
+    } @else {
+      <h1>{{ lookupName() || 'Vào rạp' }}</h1>
+      <form (submit)="join($event, name.value)">
+        <label for="nickname">Bạn muốn mọi người gọi là gì?</label>
+        <input
+          #name
+          id="nickname"
+          type="text"
+          required
+          maxlength="24"
+          autocomplete="nickname"
+          [value]="nickname"
+        />
+        <button type="submit" class="primary">Vào ghế</button>
+      </form>
+    }
+  </main>
+}

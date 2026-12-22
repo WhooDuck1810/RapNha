@@ -1,0 +1,71 @@
+<div class="tabs" role="group" aria-label="Chọn nội dung">
+  <button type="button" [attr.aria-pressed]="tab() === 'chat'" (click)="tab.set('chat')">
+    Chat
+  </button>
+  <button type="button" [attr.aria-pressed]="tab() === 'queue'" (click)="tab.set('queue')">
+    Hàng đợi ({{ room.queue().length }})
+  </button>
+</div>
+
+@if (tab() === 'chat') {
+  <ol class="messages" #messages tabindex="0" aria-label="Tin nhắn" aria-live="polite">
+    @for (entry of room.chat(); track entry.id) {
+      <li>
+        <span class="seat">{{ entry.seat }}</span>
+        <strong>{{ entry.nickname }}</strong>
+        <p>{{ entry.text }}</p>
+      </li>
+    } @empty {
+      <li class="empty">Chưa có tin nhắn. Bạn mở lời trước nhé.</li>
+    }
+  </ol>
+  <form (submit)="sendChat($event, chatInput)">
+    <input
+      #chatInput
+      type="text"
+      maxlength="300"
+      autocomplete="off"
+      aria-label="Tin nhắn"
+      placeholder="Nhắn cho cả rạp"
+    />
+    <button type="submit">Gửi</button>
+  </form>
+} @else {
+  <ol class="queue" tabindex="0" aria-label="Video đang chờ">
+    @for (item of room.queue(); track item.id; let i = $index) {
+      <li>
+        <img [src]="thumbnail(item.videoId)" alt="" width="96" height="54" />
+        <div>
+          <a
+            [href]="'https://www.youtube.com/watch?v=' + item.videoId"
+            target="_blank"
+            rel="noopener"
+            >Video {{ i + 1 }}</a
+          >
+          <p>{{ item.addedBy }} thêm</p>
+        </div>
+        <button
+          type="button"
+          [attr.aria-label]="'Bỏ video ' + (i + 1)"
+          (click)="room.send({ type: 'queueRemove', id: item.id })"
+        >
+          Bỏ
+        </button>
+      </li>
+    } @empty {
+      <li class="empty">Hàng đợi đang trống. Dán link YouTube ở dưới để thêm.</li>
+    }
+  </ol>
+  <form (submit)="addVideo($event, urlInput)">
+    <input
+      #urlInput
+      type="text"
+      inputmode="url"
+      maxlength="500"
+      autocomplete="off"
+      aria-label="Link YouTube"
+      placeholder="Link YouTube"
+    />
+    <button type="submit">Thêm</button>
+  </form>
+}

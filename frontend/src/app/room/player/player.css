@@ -1,0 +1,106 @@
+:host {
+  display: block;
+}
+
+.frame {
+  width: 100%;
+  min-width: 200px;
+  min-height: 200px;
+  max-height: 72dvh;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.5rem;
+  background: #000;
+  overflow: hidden;
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--tomato);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.primary {
+  min-width: 6.5rem;
+  background: var(--marigold);
+  color: var(--ground);
+}
+
+.timeline {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.timeline input {
+  flex: 1;
+  min-width: 0;
+}
+
+.time {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sound {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sound input {
+  width: 5rem;
+}
+
+input[type='range'] {
+  height: 2.75rem;
+  accent-color: var(--marigold);
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+
+.reactions button:not(.fullscreen) {
+  width: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+.drift {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 48rem) {
+  /* Thanh thời gian lên hàng riêng, các nút xuống dưới */
+  .timeline {
+    flex-basis: 100%;
+    order: -1;
+  }
+
+  .sound input {
+    display: none;
+  }
+}

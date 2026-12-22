@@ -6,41 +6,53 @@
       <h1 id="open-title">Tối nay xem gì?</h1>
       <p class="lead">Dán link YouTube, gửi mã vé cho bạn bè rồi cùng xem một lúc.</p>
 
-      <form class="open-form" (submit)="$event.preventDefault()">
+      <form class="open-form" (submit)="openRoom($event, url.value, name.value)">
         <label for="video-url">Link YouTube</label>
+        <input
+          #url
+          id="video-url"
+          type="text"
+          inputmode="url"
+          required
+          maxlength="500"
+          autocomplete="off"
+          placeholder="https://www.youtube.com/watch?v=…"
+        />
+        <label for="room-name">Tên phòng (không bắt buộc)</label>
         <div class="row">
-          <input
-            id="video-url"
-            type="url"
-            inputmode="url"
-            autocomplete="off"
-            placeholder="https://www.youtube.com/watch?v=…"
-          />
-          <button type="submit" disabled aria-describedby="soon">Mở rạp</button>
+          <input #name id="room-name" type="text" maxlength="80" autocomplete="off" />
+          <button type="submit" [disabled]="busy()">Mở rạp</button>
         </div>
+        @if (openError()) {
+          <p class="error" role="alert">{{ openError() }}</p>
+        }
       </form>
     </section>
 
     <section class="ticket" aria-labelledby="ticket-title">
       <h2 id="ticket-title">Có mã vé rồi?</h2>
-      <form (submit)="$event.preventDefault()">
+      <form (submit)="enterRoom($event, code.value)">
         <label for="room-code">Mã vé gồm 6 ký tự</label>
         <input
+          #code
           id="room-code"
           class="code"
           type="text"
+          required
           maxlength="6"
           autocomplete="off"
           autocapitalize="characters"
           spellcheck="false"
         />
-        <button type="submit" disabled aria-describedby="soon">Vào rạp</button>
+        <button type="submit" [disabled]="busy()">Vào rạp</button>
+        @if (codeError()) {
+          <p class="error" role="alert">{{ codeError() }}</p>
+        }
       </form>
     </section>
   </main>
 
   <footer>
-    <p id="soon">Tính năng phòng xem đang được làm nên chưa bấm nút được.</p>
     <p class="health" role="status" [attr.data-state]="health()">{{ healthLabel() }}</p>
   </footer>
 </div>

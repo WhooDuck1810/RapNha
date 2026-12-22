@@ -46,37 +46,11 @@ label {
   font-weight: 600;
 }
 
-input {
-  width: 100%;
-  min-width: 0;
-  height: 3rem;
-  padding: 0 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--raised);
-  color: var(--text);
-}
-
-input::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-
 button {
   height: 3rem;
   padding: 0 1.5rem;
-  border: 0;
-  border-radius: 0.5rem;
   background: var(--marigold);
   color: var(--ground);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
 }
 
 .open-form {
@@ -85,6 +59,20 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--surface);
+}
+
+.open-form label:not(:first-child) {
+  margin-top: 1rem;
+}
+
+.error {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.open .error {
+  color: var(--marigold);
 }
 
 .row {
@@ -133,7 +121,7 @@ button:disabled {
   border-top: 2px dashed var(--ground);
 }
 
-.ticket input {
+.ticket input.code {
   border-color: var(--ground);
   background: var(--text);
   color: var(--ground);

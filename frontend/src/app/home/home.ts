@@ -1,6 +1,10 @@
-import { Component, computed, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { HealthService, HealthState } from '../health/health.service';
+import { RoomApi, apiErrorMessage } from '../room/room-api';
+import { RoomStorage } from '../room/room-storage';
 
 const HEALTH_LABELS: Record<HealthState, string> = {
   checking: 'Đang kiểm tra máy chủ…',
@@ -15,8 +19,45 @@ const HEALTH_LABELS: Record<HealthState, string> = {
   styleUrl: './home.css',
 })
 export class Home {
+  private readonly api = inject(RoomApi);
+  private readonly storage = inject(RoomStorage);
+  private readonly router = inject(Router);
+
   protected readonly health = toSignal(inject(HealthService).check(), {
     initialValue: 'checking' as HealthState,
   });
   protected readonly healthLabel = computed(() => HEALTH_LABELS[this.health()]);
+
+  protected readonly busy = signal(false);
+  protected readonly openError = signal('');
+  protected readonly codeError = signal('');
+
+  protected openRoom(event: Event, videoUrl: string, name: string): void {
+    event.preventDefault();
+    this.busy.set(true);
+    this.openError.set('');
+    this.api.create(videoUrl.trim(), name.trim()).subscribe({
+      next: (room) => {
+        this.storage.saveHostToken(room.code, room.hostToken);
+        void this.router.navigate(['/rap', room.code]);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.openError.set(apiErrorMessage(error));
+      },
+    });
+  }
+
+  protected enterRoom(event: Event, code: string): void {
+    event.preventDefault();
+    this.busy.set(true);
+    this.codeError.set('');
+    this.api.find(code.trim()).subscribe({
+      next: (room) => void this.router.navigate(['/rap', room.code]),
+      error: (error: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.codeError.set(apiErrorMessage(error));
+      },
+    });
+  }
 }

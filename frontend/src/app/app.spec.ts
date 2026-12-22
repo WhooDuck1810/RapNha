@@ -42,4 +42,19 @@ describe('Trang chủ', () => {
 
     expect(healthText()).toContain('mất kết nối database');
   });
+
+  it('hiện lỗi của backend khi link không hợp lệ', async () => {
+    http.expectOne('/api/health').flush({ status: 'UP', database: 'UP' });
+    page.querySelector<HTMLInputElement>('#video-url')!.value = 'https://example.com';
+    page.querySelector('.open-form')!.dispatchEvent(new Event('submit'));
+    http
+      .expectOne('/api/rooms')
+      .flush(
+        { detail: 'Đây không phải link video YouTube hợp lệ.' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await harness.fixture.whenStable();
+
+    expect(page.querySelector('.open .error')?.textContent).toContain('không phải link video');
+  });
 });

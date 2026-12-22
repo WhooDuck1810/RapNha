@@ -1,0 +1,80 @@
+<!-- Không đặt bất cứ thứ gì đè lên khung video, theo quy định của YouTube. -->
+<div class="frame" #frame></div>
+
+@if (error()) {
+  <div class="message" role="alert">
+    <p>{{ error() }}</p>
+    @if (room.queue().length > 0) {
+      <button type="button" [disabled]="!room.canControl()" (click)="next()">
+        Phát video tiếp theo
+      </button>
+    } @else {
+      <p>Thêm một video vào hàng đợi rồi bấm "Tiếp theo".</p>
+    }
+  </div>
+} @else if (needsClick()) {
+  <div class="message" role="alert">
+    <p>Trình duyệt cần bạn bấm một lần để phát video có tiếng.</p>
+    <button type="button" (click)="startAfterClick()">Bắt đầu xem</button>
+  </div>
+}
+
+<div class="controls" role="group" aria-label="Điều khiển video">
+  <button type="button" class="primary" [disabled]="!room.canControl()" (click)="togglePlay()">
+    {{ playing() ? 'Tạm dừng' : 'Phát' }}
+  </button>
+
+  <div class="timeline">
+    <input
+      type="range"
+      min="0"
+      step="1"
+      aria-label="Vị trí video"
+      [max]="duration()"
+      [value]="shownPosition()"
+      [attr.aria-valuetext]="formatTime(shownPosition())"
+      [disabled]="!room.canControl() || duration() === 0"
+      #timeline
+      (input)="dragging.set(timeline.valueAsNumber)"
+      (change)="seekTo(timeline.valueAsNumber)"
+    />
+    <span class="time">{{ formatTime(shownPosition()) }} / {{ formatTime(duration()) }}</span>
+  </div>
+
+  <button
+    type="button"
+    [disabled]="!room.canControl() || room.queue().length === 0"
+    (click)="next()"
+  >
+    Tiếp theo
+  </button>
+
+  <div class="sound">
+    <button type="button" [attr.aria-pressed]="muted()" (click)="setMuted(!muted())">
+      {{ muted() ? 'Bật tiếng' : 'Tắt tiếng' }}
+    </button>
+    <input
+      type="range"
+      min="0"
+      max="100"
+      aria-label="Âm lượng"
+      [value]="muted() ? 0 : volume()"
+      #sound
+      (input)="setVolume(sound.valueAsNumber)"
+    />
+  </div>
+</div>
+
+<div class="reactions" role="group" aria-label="Reaction">
+  @for (choice of reactionChoices; track choice.emoji) {
+    <button
+      type="button"
+      [attr.aria-label]="choice.label"
+      (click)="room.send({ type: 'reaction', emoji: choice.emoji })"
+    >
+      {{ choice.emoji }}
+    </button>
+  }
+  <span class="drift">{{ driftLabel() }}</span>
+  <button type="button" class="fullscreen" (click)="fullscreen()">Toàn màn hình</button>
+</div>
