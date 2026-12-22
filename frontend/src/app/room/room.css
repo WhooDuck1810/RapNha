@@ -1,12 +1,11 @@
+/* Ở 1440x900: lề 32px, video 960x540, cột phải 392px. Màn hình thấp hơn thì video nhỏ lại cho vừa. */
 .page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 21rem;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 1rem 1.25rem;
-  max-width: 100rem;
-  min-height: 100dvh;
+  grid-template-columns: minmax(0, 1fr) 24.5rem;
+  gap: 1rem 1.5rem;
+  max-width: max(64rem, calc((100dvh - 22.5rem) * 16 / 9 + 30rem));
   margin: 0 auto;
-  padding: 1rem 1.25rem 1.25rem;
+  padding: 2rem;
 }
 
 header {
@@ -66,59 +65,63 @@ header h1 {
   font-weight: 400;
 }
 
-.notice {
-  min-height: 1.5rem;
-  margin: 0.5rem 0;
-  color: var(--marigold);
-  font-size: 0.875rem;
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.75rem;
+  container: stage / inline-size;
+}
+
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  /* Cao đúng bằng cột video; chat dài thì cuộn bên trong thay vì đẩy trang dài ra */
+  height: 0;
+  min-height: 100%;
 }
 
 app-side-panel {
-  /* Chiều cao theo cột video; chat dài thì cuộn bên trong */
-  height: calc(100dvh - 6rem);
-  min-height: 24rem;
-  position: sticky;
-  top: 1rem;
+  flex: 1;
 }
 
 .door {
   display: grid;
   align-content: center;
   gap: 1.25rem;
-  max-width: 26rem;
+  max-width: 72rem;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 1.5rem;
+  padding: 2rem;
 }
 
-.door h1 {
+.door > h1 {
   font-size: 2rem;
   line-height: 1.15;
 }
 
-.door form {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.door a:not(.brand) {
+.door > a:not(.brand) {
   color: var(--marigold);
-}
-
-.primary {
-  background: var(--marigold);
-  color: var(--ground);
 }
 
 @media (max-width: 64rem) {
   .page {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    align-content: start;
+    padding: 1.25rem;
+  }
+
+  aside {
+    height: auto;
   }
 
   app-side-panel {
-    position: static;
-    height: 28rem;
+    flex: none;
+    height: 26rem;
+  }
+
+  /* Nút cuộc gọi nằm ngay dưới hàng ghế */
+  app-call-panel {
+    order: -1;
   }
 }

@@ -1,34 +1,93 @@
 package com.rapnha.watch;
 
+import java.time.Clock;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.rapnha.call.CallService;
 import com.rapnha.room.Room;
 import com.rapnha.room.RoomService;
+import com.rapnha.room.SeatFinder;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Giữ các phòng đang hoạt động, tạo từ database khi có người đầu tiên vào. */
+/** Giữ các phòng đang hoạt động: mở từ database khi có người vào, và lưu lại khi có thay đổi. */
 @Component
-public class LiveRoomRegistry {
+public class LiveRoomRegistry implements SeatFinder {
 
-	private final Map<String, LiveRoom> liveRooms = new ConcurrentHashMap<>();
+	private static final Logger log = LoggerFactory.getLogger(LiveRoomRegistry.class);
+
+	private final Map<String, Entry> entries = new ConcurrentHashMap<>();
 
 	private final RoomService roomService;
 
-	public LiveRoomRegistry(RoomService roomService) {
+	private final RoomStateStore stateStore;
+
+	private final CallService callService;
+
+	private final Clock clock;
+
+	public LiveRoomRegistry(RoomService roomService, RoomStateStore stateStore, CallService callService,
+			Clock clock) {
 		this.roomService = roomService;
+		this.stateStore = stateStore;
+		this.callService = callService;
+		this.clock = clock;
 	}
 
-	public LiveRoom open(String code, long now) {
+	public Entry open(String code) {
 		Room room = roomService.findByCode(code);
-		return liveRooms.computeIfAbsent(room.getCode(),
-				(key) -> new LiveRoom(room.getName(), room.getVideoId(), room.getHostTokenHash(), now));
+		return entries.computeIfAbsent(room.getCode(), (key) -> load(room));
 	}
 
-	public void cleanUp(long now) {
-		liveRooms.values().forEach((room) -> room.releaseExpiredSeats(now));
-		liveRooms.values().removeIf((room) -> room.isExpired(now));
+	private Entry load(Room room) {
+		long now = clock.millis();
+		RoomSnapshot state = stateStore.load(room.getId(), now)
+			.orElseGet(() -> RoomSnapshot.initial(room.getVideoId(), now));
+		LiveRoom liveRoom = new LiveRoom(room.getName(), room.getHostTokenHash(), state,
+				(memberId) -> callService.remove(room.getCode(), memberId), now);
+		return new Entry(room, liveRoom);
+	}
+
+	@Override
+	public Optional<String> freeSeat(String roomCode) {
+		Entry entry = entries.get(roomCode);
+		return entry != null ? entry.liveRoom().findFreeSeat() : Optional.of(LiveRoom.SEATS.getFirst());
+	}
+
+	@Scheduled(fixedDelay = 1_000)
+	@PreDestroy
+	void saveChanges() {
+		long now = clock.millis();
+		for (Entry entry : entries.values()) {
+			entry.liveRoom().takeUnsavedState(now).ifPresent((state) -> {
+				try {
+					stateStore.save(entry.room().getId(), state, now);
+				}
+				catch (RuntimeException ex) {
+					log.warn("Could not save state of room {}: {}", entry.room().getCode(), ex.getMessage());
+					entry.liveRoom().markUnsaved();
+				}
+			});
+		}
+	}
+
+	@Scheduled(fixedDelay = 5_000)
+	void cleanUp() {
+		long now = clock.millis();
+		entries.values().forEach((entry) -> {
+			entry.liveRoom().releaseExpiredSeats(now);
+			callService.removeStrangers(entry.room().getCode(), entry.liveRoom()::memberIds);
+		});
+		entries.values().removeIf((entry) -> entry.liveRoom().isExpired(now));
+	}
+
+	public record Entry(Room room, LiveRoom liveRoom) {
 	}
 
 }

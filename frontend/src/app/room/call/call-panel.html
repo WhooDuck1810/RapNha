@@ -1,0 +1,74 @@
+@if (showSettings()) {
+  <div class="settings">
+    <app-device-select
+      kind="audioinput"
+      label="Mic"
+      (picked)="call.selectDevice('audioinput', $event)"
+    />
+    <app-device-select
+      kind="videoinput"
+      label="Camera"
+      (picked)="call.selectDevice('videoinput', $event)"
+    />
+    @if (settings.canChooseSpeaker) {
+      <app-device-select
+        kind="audiooutput"
+        label="Loa"
+        (picked)="call.selectDevice('audiooutput', $event)"
+      />
+    }
+  </div>
+}
+
+<div class="status">
+  <span role="status">{{ statusText() }}</span>
+  @if (call.state() === 'idle') {
+    <button type="button" class="link" (click)="call.join()">Chỉ vào nghe</button>
+  } @else if (call.needsAudioClick()) {
+    <button type="button" class="link" (click)="call.startAudio()">Bật tiếng cuộc gọi</button>
+  }
+</div>
+
+<div class="buttons" role="group" aria-label="Điều khiển cuộc gọi">
+  <button
+    type="button"
+    title="Mic"
+    [class.on]="call.micOn()"
+    [disabled]="busy()"
+    [attr.aria-label]="call.micOn() ? 'Tắt mic' : 'Bật mic'"
+    (click)="call.toggleMic()"
+  >
+    <app-icon [name]="call.micOn() ? 'mic' : 'mic-off'" />
+  </button>
+  <button
+    type="button"
+    title="Camera"
+    [class.on]="call.cameraOn()"
+    [disabled]="busy()"
+    [attr.aria-label]="call.cameraOn() ? 'Tắt camera' : 'Bật camera'"
+    (click)="call.toggleCamera()"
+  >
+    <app-icon [name]="call.cameraOn() ? 'camera' : 'camera-off'" />
+  </button>
+  <button
+    type="button"
+    title="Tiếng cuộc gọi"
+    [class.on]="call.speakerOn()"
+    [attr.aria-label]="call.speakerOn() ? 'Tắt tiếng cuộc gọi' : 'Bật tiếng cuộc gọi'"
+    (click)="call.toggleSpeaker()"
+  >
+    <app-icon [name]="call.speakerOn() ? 'speaker' : 'speaker-off'" />
+  </button>
+  <button
+    type="button"
+    title="Chọn thiết bị"
+    aria-label="Chọn thiết bị"
+    [attr.aria-expanded]="showSettings()"
+    (click)="toggleSettings()"
+  >
+    <app-icon name="settings" />
+  </button>
+  <button type="button" class="leave" (click)="left.emit()">Rời rạp</button>
+</div>
+
+<p class="error" role="alert">{{ call.error() }}</p>

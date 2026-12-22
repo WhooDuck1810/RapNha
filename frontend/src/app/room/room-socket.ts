@@ -1,5 +1,6 @@
 import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import {
+  CallAccess,
   ChatEntry,
   ClientMessage,
   Member,
@@ -21,6 +22,7 @@ const MAX_RETRY_DELAY_MS = 10_000;
 const MAX_CHAT_ENTRIES = 200;
 const REACTION_LIFETIME_MS = 1_800;
 const NOTICE_LIFETIME_MS = 5_000;
+const CALL_TOKEN_TIMEOUT_MS = 8_000;
 
 /** Kết nối WebSocket của một phòng và bản sao trạng thái do server gửi xuống. */
 @Injectable()
@@ -58,6 +60,7 @@ export class RoomSocket implements OnDestroy {
   private pingTimer?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private noticeTimer?: ReturnType<typeof setTimeout>;
+  private onCallToken?: (access: CallAccess) => void;
 
   join(code: string, nickname: string): void {
     this.code = code;
@@ -72,6 +75,28 @@ export class RoomSocket implements OnDestroy {
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
     }
+  }
+
+  /** Rời phòng và trả ghế ngay. */
+  leave(): void {
+    this.send({ type: 'leave' });
+    this.storage.clearSeat(this.code);
+    this.disconnect();
+  }
+
+  /** Token ngắn hạn để vào cuộc gọi, chỉ cấp cho người đang giữ ghế. */
+  requestCallToken(): Promise<CallAccess> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('No call token received')),
+        CALL_TOKEN_TIMEOUT_MS,
+      );
+      this.onCallToken = (access) => {
+        clearTimeout(timer);
+        resolve(access);
+      };
+      this.send({ type: 'callToken' });
+    });
   }
 
   ngOnDestroy(): void {
@@ -140,6 +165,9 @@ export class RoomSocket implements OnDestroy {
         break;
       case 'reaction':
         this.showReaction(message.memberId, message.emoji);
+        break;
+      case 'callToken':
+        this.onCallToken?.(message);
         break;
       case 'error':
         if (message.fatal) {

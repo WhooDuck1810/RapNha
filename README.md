@@ -2,16 +2,27 @@
 
 Web app riêng tư để xem YouTube cùng bạn bè: đồng bộ video, chat, reaction và video call tối đa 6 người.
 
-Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển và mời người ra khỏi phòng. Video call chưa làm.
+Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng và video call.
 
 ## Phòng xem hoạt động thế nào
 
 - Server giữ trạng thái chuẩn (video, vị trí, đang phát hay không, thời điểm cập nhật). Client không gửi vị trí của mình, chỉ gửi lệnh như `play`, `pause`, `seek` qua WebSocket `/ws`.
 - Mỗi client ước lượng độ lệch đồng hồ với server bằng ping/pong, tự tính vị trí đúng, và chỉ seek khi lệch quá 0,4 giây.
 - Quyền chủ phòng đi theo token bí mật lưu trong trình duyệt của người tạo phòng, không theo tên. Mất kết nối thì ghế được giữ 60 giây.
-- Trạng thái đang xem, ghế và chat chỉ nằm trong bộ nhớ của backend. Khởi động lại backend thì phòng vẫn còn nhưng quay về video đầu tiên ở giây 0.
+- Video đang xem, vị trí và hàng đợi được lưu vào PostgreSQL (trong vòng 1 giây sau mỗi thay đổi, và 10 giây một lần khi đang phát). Backend khởi động lại trong 60 giây thì phòng phát tiếp, lâu hơn thì dừng ở vị trí đã lưu.
+- Ghế, chat và danh sách người bị mời ra chỉ nằm trong bộ nhớ của backend, nên mất khi khởi động lại.
+- Mỗi IP được tạo 5 phòng liên tiếp rồi 20 giây một phòng, và tra mã 20 lần liên tiếp rồi 2 giây một lần. Quá mức thì nhận HTTP 429.
 
 Code chính nằm ở `backend/src/main/java/com/rapnha/watch/LiveRoom.java` và `frontend/src/app/room/player/player.ts`.
+
+## Video call hoạt động thế nào
+
+- Hình và tiếng đi qua LiveKit, không đi qua backend. Backend chỉ cấp token sống 60 giây cho người đang giữ ghế, và token chỉ vào được đúng phòng đó. API secret không bao giờ xuống trình duyệt.
+- Người bị mời ra cũng bị đưa khỏi cuộc gọi. Backend quét 5 giây một lần để đưa ra bất kỳ ai không còn ghế, kể cả khi họ dùng lại token cũ.
+- `livekit-client` chỉ được tải khi bấm vào cuộc gọi. Mic và camera luôn tắt cho đến khi người dùng tự bật.
+- Webcam gửi 360p, tối đa 20 fps, có simulcast, adaptive stream và dynacast để máy yếu vẫn xem video được.
+
+Code chính nằm ở `backend/src/main/java/com/rapnha/call/CallService.java` và `frontend/src/app/room/call/call.ts`.
 
 ## Công nghệ
 
@@ -60,7 +71,7 @@ npm install
 npm start
 ```
 
-Mở <http://localhost:4200>. Cuối trang phải hiện "Máy chủ và database đang chạy".
+Mở <http://localhost:4200>. Đầu trang phải hiện "Máy chủ và database đang chạy".
 
 ## Port
 

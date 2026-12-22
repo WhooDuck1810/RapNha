@@ -8,10 +8,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.rapnha.room.RoomRepository;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -42,11 +45,22 @@ class WatchRoomIntegrationTest {
 	@ServiceConnection
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
 
+	private static final AtomicInteger nextIp = new AtomicInteger();
+
 	@LocalServerPort
 	private int port;
 
 	@Autowired
 	private JsonMapper json;
+
+	@Autowired
+	private RoomRepository rooms;
+
+	@Autowired
+	private RoomStateStore stateStore;
+
+	@Autowired
+	private LiveRoomRegistry registry;
 
 	@Test
 	void twoPeopleShareOneRoom() throws Exception {
@@ -116,6 +130,55 @@ class WatchRoomIntegrationTest {
 	}
 
 	@Test
+	void callTokenIsOnlyForPeopleWithASeat() throws Exception {
+		String code = createRoom("https://youtu.be/M7lc1UVf-VE").get("code").asString();
+		try (Client an = connect(ORIGIN)) {
+			an.send(Map.of("type", "callToken"));
+			assertThat(an.await("error").get("code").asString()).isEqualTo("NOT_JOINED");
+
+			an.send(Map.of("type", "join", "code", code, "nickname", "An"));
+			an.await("welcome");
+			an.send(Map.of("type", "callToken"));
+			assertThat(an.await("callToken").get("token").asString()).isNotBlank();
+		}
+	}
+
+	@Test
+	void roomStateSurvivesInTheDatabase() throws Exception {
+		String code = createRoom("https://youtu.be/M7lc1UVf-VE").get("code").asString();
+		UUID roomId = rooms.findByCode(code).orElseThrow().getId();
+		try (Client an = connect(ORIGIN)) {
+			an.send(Map.of("type", "join", "code", code, "nickname", "An"));
+			an.await("welcome");
+			an.send(Map.of("type", "queueAdd", "url", "https://youtu.be/aqz-KE-bpKQ"));
+			an.send(Map.of("type", "queueAdd", "url", "https://youtu.be/dQw4w9WgXcQ"));
+			an.send(Map.of("type", "next", "seq", 1));
+			an.send(Map.of("type", "seek", "seq", 2, "position", 42.5));
+			an.send(Map.of("type", "pause", "seq", 2));
+			for (int i = 0; i < 3; i++) {
+				an.await("playback");
+			}
+			registry.saveChanges();
+
+			RoomSnapshot saved = stateStore.load(roomId, System.currentTimeMillis()).orElseThrow();
+			assertThat(saved.playback().videoId()).isEqualTo("aqz-KE-bpKQ");
+			assertThat(saved.playback().seq()).isEqualTo(2);
+			assertThat(saved.playback().position()).isBetween(42.5, 44.0);
+			assertThat(saved.queue()).extracting(QueueItem::videoId).containsExactly("dQw4w9WgXcQ");
+		}
+	}
+
+	@Test
+	void limitsRoomCreationPerAddress() throws Exception {
+		int status = 0;
+		for (int i = 0; i < 6; i++) {
+			status = postRoom("https://youtu.be/M7lc1UVf-VE", "203.0.113.9").statusCode();
+		}
+		assertThat(status).isEqualTo(429);
+		assertThat(postRoom("https://youtu.be/M7lc1UVf-VE", "203.0.113.10").statusCode()).isEqualTo(201);
+	}
+
+	@Test
 	void rejectsOtherOrigins() {
 		assertThatThrownBy(() -> connect("https://evil.example")).hasStackTraceContaining("403");
 	}
@@ -137,8 +200,14 @@ class WatchRoomIntegrationTest {
 	}
 
 	private HttpResponse<String> postRoom(String url) throws Exception {
+		// Mỗi lần một IP khác, để các test không dùng chung rate limit
+		return postRoom(url, "198.51.100." + nextIp.incrementAndGet());
+	}
+
+	private HttpResponse<String> postRoom(String url, String clientIp) throws Exception {
 		return http(HttpRequest.newBuilder(uri("http", "/api/rooms"))
 			.header("Content-Type", "application/json")
+			.header("X-Forwarded-For", clientIp)
 			.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("videoUrl", url))))
 			.build());
 	}

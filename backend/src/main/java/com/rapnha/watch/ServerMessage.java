@@ -15,6 +15,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 		@JsonSubTypes.Type(value = ServerMessage.LockChanged.class, name = "lock"),
 		@JsonSubTypes.Type(value = ServerMessage.ChatPosted.class, name = "chat"),
 		@JsonSubTypes.Type(value = ServerMessage.ReactionSent.class, name = "reaction"),
+		@JsonSubTypes.Type(value = ServerMessage.CallToken.class, name = "callToken"),
 		@JsonSubTypes.Type(value = ServerMessage.Error.class, name = "error") })
 public sealed interface ServerMessage {
 
@@ -43,6 +44,9 @@ public sealed interface ServerMessage {
 	}
 
 	record ReactionSent(String memberId, String emoji) implements ServerMessage {
+	}
+
+	record CallToken(String url, String token) implements ServerMessage {
 	}
 
 	record Error(String code, String message, boolean fatal) implements ServerMessage {

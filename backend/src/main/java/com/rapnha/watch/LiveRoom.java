@@ -4,8 +4,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import com.rapnha.room.HostToken;
 import com.rapnha.room.InvalidVideoLinkException;
@@ -19,7 +22,7 @@ public class LiveRoom {
 
 	static final List<String> SEATS = List.of("A1", "A2", "A3", "A4", "A5", "A6");
 
-	static final Set<String> REACTIONS = Set.of("❤️", "😂", "😮", "😢", "👏", "🔥");
+	static final Set<String> REACTIONS = Set.of("❤️", "😂", "😮", "👏", "🔥");
 
 	static final int MAX_QUEUE = 20;
 
@@ -31,9 +34,14 @@ public class LiveRoom {
 	/** Phòng trống bao lâu thì xoá trạng thái khỏi bộ nhớ. */
 	static final long EMPTY_ROOM_MILLIS = 6 * 60 * 60 * 1000L;
 
+	/** Khi đang phát, lưu lại định kỳ để biết backend còn sống tới lúc nào. */
+	static final long SAVE_INTERVAL_MILLIS = 10_000;
+
 	private final String name;
 
 	private final String hostTokenHash;
+
+	private final Consumer<String> onSeatLost;
 
 	private final List<Member> members = new ArrayList<>();
 
@@ -52,11 +60,21 @@ public class LiveRoom {
 
 	private long emptySince;
 
-	public LiveRoom(String name, String videoId, String hostTokenHash, long now) {
+	private boolean changedSinceSave;
+
+	private long lastSavedAt;
+
+	/** @param onSeatLost nhận id của người vừa mất ghế, chạy khi đang giữ lock nên không được chờ lâu */
+	public LiveRoom(String name, String hostTokenHash, RoomSnapshot saved, Consumer<String> onSeatLost, long now) {
 		this.name = name;
 		this.hostTokenHash = hostTokenHash;
-		this.playback = Playback.paused(videoId, 1, now);
+		this.onSeatLost = onSeatLost;
+		this.playback = saved.playback();
+		this.ended = saved.ended();
+		this.locked = saved.locked();
+		this.queue.addAll(saved.queue());
 		this.emptySince = now;
+		this.lastSavedAt = now;
 	}
 
 	// --- Vào và rời phòng ---
@@ -69,7 +87,8 @@ public class LiveRoom {
 		Member member = findByToken(request.memberToken());
 		boolean returning = member != null;
 		if (!returning) {
-			member = new Member(randomId(), HostToken.generate(), freeSeat());
+			member = new Member(randomId(), HostToken.generate(), findFreeSeat()
+				.orElseThrow(() -> WatchException.fatal("ROOM_FULL", "Phòng đã đủ " + SEATS.size() + " người.")));
 			members.add(member);
 		}
 		else if (member.isConnected()) {
@@ -103,14 +122,45 @@ public class LiveRoom {
 
 	/** Trả ghế của những người mất kết nối quá lâu. */
 	public synchronized void releaseExpiredSeats(long now) {
-		boolean removed = members.removeIf((m) -> !m.isConnected() && now - m.disconnectedAt >= SEAT_HOLD_MILLIS);
-		if (removed) {
-			broadcastMembers();
-			if (members.isEmpty()) {
-				emptySince = now;
-				playback = playback.pause(now);
-			}
+		members.stream()
+			.filter((m) -> !m.isConnected() && now - m.disconnectedAt >= SEAT_HOLD_MILLIS)
+			.toList()
+			.forEach((m) -> removeMember(m, now));
+	}
+
+	public synchronized Optional<String> findFreeSeat() {
+		return SEATS.stream().filter((seat) -> members.stream().noneMatch((m) -> m.seat.equals(seat))).findFirst();
+	}
+
+	/** Thành viên đang giữ ghế; báo lỗi nếu người này đã bị mời ra. */
+	public synchronized MemberView requireMember(String memberId) {
+		Member member = findById(memberId);
+		if (member == null) {
+			throw kicked();
 		}
+		return member.toView();
+	}
+
+	public synchronized Set<String> memberIds() {
+		return members.stream().map((m) -> m.id).collect(Collectors.toSet());
+	}
+
+	// --- Lưu trạng thái ---
+
+	/** Trả về trạng thái cần lưu, hoặc rỗng nếu không có gì mới. */
+	public synchronized Optional<RoomSnapshot> takeUnsavedState(long now) {
+		boolean due = playback.playing() && now - lastSavedAt >= SAVE_INTERVAL_MILLIS;
+		if (!changedSinceSave && !due) {
+			return Optional.empty();
+		}
+		changedSinceSave = false;
+		lastSavedAt = now;
+		return Optional.of(new RoomSnapshot(playback, ended, locked, List.copyOf(queue)));
+	}
+
+	/** Gọi khi lưu thất bại, để lần sau thử lại. */
+	public synchronized void markUnsaved() {
+		changedSinceSave = true;
 	}
 
 	public synchronized boolean isExpired(long now) {
@@ -143,9 +193,16 @@ public class LiveRoom {
 			case ClientMessage.SetLock m -> {
 				requireHost(member);
 				locked = m.locked();
+				changedSinceSave = true;
 				broadcast(new ServerMessage.LockChanged(locked));
 			}
-			case ClientMessage.Kick m -> kick(member, m.memberId());
+			case ClientMessage.Kick m -> kick(member, m.memberId(), now);
+			case ClientMessage.Leave m -> {
+				MessageSender connection = member.connection;
+				removeMember(member, now);
+				connection.close();
+			}
+			case ClientMessage.CallToken m -> throw new IllegalStateException("Handled by WatchSocketHandler");
 			case ClientMessage.Join m -> throw WatchException.of("ALREADY_JOINED", "Bạn đã ở trong phòng.");
 			case ClientMessage.Ping m -> member.connection.send(new ServerMessage.Pong(m.clientTime(), now));
 		}
@@ -164,6 +221,7 @@ public class LiveRoom {
 	private void updatePlayback(Playback next) {
 		playback = next;
 		ended = false;
+		changedSinceSave = true;
 		broadcast(new ServerMessage.PlaybackChanged(playback));
 	}
 
@@ -229,19 +287,30 @@ public class LiveRoom {
 		broadcast(new ServerMessage.ReactionSent(member.id, emoji));
 	}
 
-	private void kick(Member host, String targetId) {
+	private void kick(Member host, String targetId, long now) {
 		requireHost(host);
 		Member target = findById(targetId);
 		if (target == null || target == host) {
 			return;
 		}
-		members.remove(target);
 		kickedTokens.add(target.token);
-		if (target.isConnected()) {
-			target.connection.send(kicked().toMessage());
-			target.connection.close();
+		MessageSender connection = target.connection;
+		removeMember(target, now);
+		if (connection != null) {
+			connection.send(kicked().toMessage());
+			connection.close();
 		}
+	}
+
+	private void removeMember(Member member, long now) {
+		members.remove(member);
+		onSeatLost.accept(member.id);
 		broadcastMembers();
+		if (members.isEmpty()) {
+			emptySince = now;
+			playback = playback.pause(now);
+			changedSinceSave = true;
+		}
 	}
 
 	// --- Phần dùng chung ---
@@ -264,13 +333,6 @@ public class LiveRoom {
 		}
 	}
 
-	private String freeSeat() {
-		return SEATS.stream()
-			.filter((seat) -> members.stream().noneMatch((m) -> m.seat.equals(seat)))
-			.findFirst()
-			.orElseThrow(() -> WatchException.fatal("ROOM_FULL", "Phòng đã đủ " + SEATS.size() + " người."));
-	}
-
 	private Member findByToken(String token) {
 		return members.stream().filter((m) -> m.token.equals(token)).findFirst().orElse(null);
 	}
@@ -288,6 +350,7 @@ public class LiveRoom {
 	}
 
 	private void broadcastQueue() {
+		changedSinceSave = true;
 		broadcast(new ServerMessage.QueueChanged(List.copyOf(queue)));
 	}
 

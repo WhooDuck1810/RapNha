@@ -50,7 +50,13 @@ export type ClientMessage =
   | { type: 'chat'; text: string }
   | { type: 'reaction'; emoji: string }
   | { type: 'setLock'; locked: boolean }
-  | { type: 'kick'; memberId: string };
+  | { type: 'kick'; memberId: string }
+  | { type: 'leave' | 'callToken' };
+
+export interface CallAccess {
+  url: string;
+  token: string;
+}
 
 export interface WelcomeMessage {
   type: 'welcome';
@@ -74,13 +80,13 @@ export type ServerMessage =
   | { type: 'lock'; locked: boolean }
   | { type: 'chat'; entry: ChatEntry }
   | { type: 'reaction'; memberId: string; emoji: string }
+  | ({ type: 'callToken' } & CallAccess)
   | { type: 'error'; code: string; message: string; fatal: boolean };
 
 export const REACTIONS = [
   { emoji: '❤️', label: 'Thích' },
   { emoji: '😂', label: 'Cười' },
   { emoji: '😮', label: 'Ngạc nhiên' },
-  { emoji: '😢', label: 'Buồn' },
   { emoji: '👏', label: 'Vỗ tay' },
   { emoji: '🔥', label: 'Cháy' },
 ];

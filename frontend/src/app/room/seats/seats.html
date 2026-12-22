@@ -1,10 +1,18 @@
 <ul aria-label="Ghế ngồi">
   @for (seat of seats(); track seat.name) {
-    <li [class.empty]="!seat.member" [class.away]="seat.member && !seat.member.connected">
+    <li
+      [class.empty]="!seat.member"
+      [class.away]="seat.member && !seat.member.connected"
+      [class.speaking]="seat.speaking"
+    >
       <div class="back">
         @if (seat.member; as member) {
-          <span class="initials" aria-hidden="true">{{ initials(member.nickname) }}</span>
-          @if (room.isHost() && member.id !== room.memberId()) {
+          @if (seat.video; as video) {
+            <video [appVideoTrack]="video" [class.mirror]="seat.isMe" muted playsinline></video>
+          } @else {
+            <span class="initials" aria-hidden="true">{{ initials(member.nickname) }}</span>
+          }
+          @if (room.isHost() && !seat.isMe) {
             <button
               type="button"
               [attr.aria-label]="'Mời ' + member.nickname + ' ra khỏi phòng'"
@@ -25,15 +33,16 @@
           <span class="note">
             @if (!member.connected) {
               Mất kết nối
+            } @else if (seat.inCall && !seat.micOn) {
+              Tắt mic
             } @else if (member.host) {
               Chủ phòng
-            } @else if (member.id === room.memberId()) {
+            } @else if (seat.isMe) {
               Bạn
             }
           </span>
         } @else {
           <span class="nickname">Trống</span>
-          <span class="note"></span>
         }
       </div>
     </li>

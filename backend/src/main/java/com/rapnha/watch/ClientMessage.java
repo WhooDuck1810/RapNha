@@ -21,7 +21,9 @@ import jakarta.validation.constraints.Size;
 		@JsonSubTypes.Type(value = ClientMessage.Chat.class, name = "chat"),
 		@JsonSubTypes.Type(value = ClientMessage.Reaction.class, name = "reaction"),
 		@JsonSubTypes.Type(value = ClientMessage.SetLock.class, name = "setLock"),
-		@JsonSubTypes.Type(value = ClientMessage.Kick.class, name = "kick") })
+		@JsonSubTypes.Type(value = ClientMessage.Kick.class, name = "kick"),
+		@JsonSubTypes.Type(value = ClientMessage.Leave.class, name = "leave"),
+		@JsonSubTypes.Type(value = ClientMessage.CallToken.class, name = "callToken") })
 public sealed interface ClientMessage {
 
 	record Join(@NotBlank @Size(max = 10) String code,
@@ -66,6 +68,14 @@ public sealed interface ClientMessage {
 	}
 
 	record Kick(@NotBlank @Size(max = 40) String memberId) implements ClientMessage {
+	}
+
+	/** Rời phòng và trả ghế ngay, khác với mất kết nối. */
+	record Leave() implements ClientMessage {
+	}
+
+	/** Xin token để vào cuộc gọi. */
+	record CallToken() implements ClientMessage {
 	}
 
 }

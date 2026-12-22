@@ -1,4 +1,4 @@
-package com.rapnha.watch;
+package com.rapnha.ratelimit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

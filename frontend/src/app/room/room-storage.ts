@@ -29,6 +29,10 @@ export class RoomStorage {
     return saved ? (JSON.parse(saved) as SavedSeat) : undefined;
   }
 
+  clearSeat(code: string): void {
+    sessionStorage.removeItem(`rapnha.seat.${code}`);
+  }
+
   lastNickname(): string {
     return localStorage.getItem('rapnha.nickname') ?? '';
   }

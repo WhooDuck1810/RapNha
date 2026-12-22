@@ -28,6 +28,9 @@ export class Home {
   });
   protected readonly healthLabel = computed(() => HEALTH_LABELS[this.health()]);
 
+  /** Hàng ghế trang trí ở mép dưới. */
+  protected readonly seats = Array.from({ length: 10 }, (_, i) => `A${i + 1}`);
+
   protected readonly busy = signal(false);
   protected readonly openError = signal('');
   protected readonly codeError = signal('');

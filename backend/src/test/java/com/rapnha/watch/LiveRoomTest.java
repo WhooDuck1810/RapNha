@@ -17,7 +17,10 @@ class LiveRoomTest {
 
 	private final String hostToken = HostToken.generate();
 
-	private final LiveRoom room = new LiveRoom("Rạp nhà", VIDEO, HostToken.hash(hostToken), 0);
+	private final List<String> seatsLost = new ArrayList<>();
+
+	private final LiveRoom room = new LiveRoom("Rạp nhà", HostToken.hash(hostToken), RoomSnapshot.initial(VIDEO, 0),
+			seatsLost::add, 0);
 
 	@Test
 	void seatsSixPeopleAndRejectsTheSeventh() {
@@ -111,6 +114,8 @@ class LiveRoomTest {
 		room.handle(host.id, new ClientMessage.Kick(guest.id), 0);
 
 		assertThat(guest.closed).isTrue();
+		assertThat(seatsLost).containsExactly(guest.id);
+		assertWatchError("KICKED", () -> room.requireMember(guest.id));
 		assertThat(guest.last(ServerMessage.Error.class).code()).isEqualTo("KICKED");
 		assertWatchError("KICKED", () -> join("Khách", guest.welcome().memberToken(), null, 0));
 	}
@@ -142,6 +147,32 @@ class LiveRoomTest {
 		Playback playback = an.last(ServerMessage.PlaybackChanged.class).playback();
 		assertThat(playback.videoId()).isEqualTo("aqz-KE-bpKQ");
 		assertThat(playback.playing()).isTrue();
+	}
+
+	@Test
+	void leavingFreesTheSeatImmediately() {
+		TestClient an = join("An", 0);
+		join("Bình", 0);
+		room.handle(an.id, new ClientMessage.Leave(), 1_000);
+
+		assertThat(an.closed).isTrue();
+		assertThat(seatsLost).containsExactly(an.id);
+		assertThat(room.findFreeSeat()).contains("A1");
+	}
+
+	@Test
+	void savesOnlyWhenSomethingChangedOrWhilePlaying() {
+		TestClient an = join("An", 0);
+		assertThat(room.takeUnsavedState(100)).isEmpty();
+
+		room.handle(an.id, new ClientMessage.QueueAdd(OTHER_LINK), 1_000);
+		assertThat(room.takeUnsavedState(1_000).orElseThrow().queue()).hasSize(1);
+		assertThat(room.takeUnsavedState(60_000)).isEmpty();
+
+		room.handle(an.id, new ClientMessage.Play(1), 60_000);
+		assertThat(room.takeUnsavedState(60_000).orElseThrow().playback().playing()).isTrue();
+		assertThat(room.takeUnsavedState(61_000)).isEmpty();
+		assertThat(room.takeUnsavedState(60_000 + LiveRoom.SAVE_INTERVAL_MILLIS)).isPresent();
 	}
 
 	@Test

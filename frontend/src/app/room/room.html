@@ -20,18 +20,14 @@
       </button>
     </header>
 
-    <div class="stage">
+    <main class="stage">
       <app-player />
-      <p class="notice" role="status">
-        @if (room.status() === 'reconnecting') {
-          Mất kết nối, đang nối lại…
-        } @else {
-          {{ room.notice() }}
-        }
-      </p>
       <app-seats />
-    </div>
-    <app-side-panel />
+    </main>
+    <aside>
+      <app-side-panel />
+      <app-call-panel (left)="leave()" />
+    </aside>
   </div>
 } @else {
   <main class="door">
@@ -46,21 +42,20 @@
       <a routerLink="/">Về trang chủ</a>
     } @else if (room.status() === 'connecting') {
       <p role="status">Đang vào phòng…</p>
-    } @else {
-      <h1>{{ lookupName() || 'Vào rạp' }}</h1>
-      <form (submit)="join($event, name.value)">
-        <label for="nickname">Bạn muốn mọi người gọi là gì?</label>
-        <input
-          #name
-          id="nickname"
-          type="text"
-          required
-          maxlength="24"
-          autocomplete="nickname"
-          [value]="nickname"
+    } @else if (found(); as found) {
+      @if (found.freeSeat; as seat) {
+        <app-lobby
+          [code]="found.code"
+          [roomName]="found.name"
+          [seat]="seat"
+          [nickname]="nickname"
+          (entered)="join($event)"
         />
-        <button type="submit" class="primary">Vào ghế</button>
-      </form>
+      } @else {
+        <h1>{{ found.name }}</h1>
+        <p role="alert">Phòng đã đủ 6 người. Khi có người rời đi, bạn tải lại trang để vào.</p>
+        <a routerLink="/">Về trang chủ</a>
+      }
     }
   </main>
 }

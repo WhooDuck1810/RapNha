@@ -10,16 +10,20 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { Icon } from '../icon/icon';
 import { RoomSocket } from '../room-socket';
 import { Playback, REACTIONS } from '../room.models';
 import { DRIFT_THRESHOLD_SECONDS, DriftCorrector, expectedPosition } from '../sync/drift';
 import { PlayerState, loadYouTubeApi, playerErrorMessage } from './youtube-api';
 
 const TICK_MS = 500;
+const REWIND_SECONDS = 10;
 /** Sau khi app ra lệnh cho player, bỏ qua event của player trong khoảng này. */
 const QUIET_AFTER_COMMAND_MS = 1_000;
 const QUIET_AFTER_LOAD_MS = 2_000;
 const BLOCKED_AFTER_MS = 3_000;
+
+type TitledPlayer = { getVideoData?: () => { title?: string } };
 
 /**
  * Player luôn chạy theo trạng thái của server. Để không tạo vòng lặp (nhận lệnh -> player phát event ->
@@ -27,6 +31,7 @@ const BLOCKED_AFTER_MS = 3_000;
  */
 @Component({
   selector: 'app-player',
+  imports: [Icon],
   templateUrl: './player.html',
   styleUrl: './player.css',
 })
@@ -45,12 +50,28 @@ export class Player {
   protected readonly error = signal('');
   protected readonly volume = signal(100);
   protected readonly muted = signal(false);
+  protected readonly videoTitle = signal('');
 
   protected readonly playing = computed(() => this.room.playback()?.playing ?? false);
   protected readonly shownPosition = computed(() => this.dragging() ?? this.position());
-  protected readonly driftLabel = computed(() => {
+  /** Dòng nhỏ cạnh tên video: lỗi hoặc thông báo trước, sau đó tới trạng thái đồng bộ. */
+  protected readonly syncStatus = computed(() => {
+    if (this.room.status() === 'reconnecting') {
+      return 'Mất kết nối, đang nối lại…';
+    }
+    if (this.room.notice()) {
+      return this.room.notice();
+    }
+    if (this.error()) {
+      return 'Không phát được';
+    }
     const drift = this.drift();
-    return drift === null ? '' : `Lệch ${Math.abs(drift).toFixed(1).replace('.', ',')} giây`;
+    if (drift === null) {
+      return this.playing() ? 'Đang tải' : 'Đang dừng';
+    }
+    return Math.abs(drift) < DRIFT_THRESHOLD_SECONDS
+      ? `Đã khớp, lệch ${Math.abs(drift).toFixed(1).replace('.', ',')} giây`
+      : 'Đang chỉnh cho khớp';
   });
 
   private player?: YT.Player;
@@ -102,6 +123,10 @@ export class Player {
       this.position.set(position);
       this.room.send({ type: 'seek', seq: playback.seq, position });
     }
+  }
+
+  protected rewind(): void {
+    this.seekTo(Math.max(0, this.position() - REWIND_SECONDS));
   }
 
   protected next(): void {
@@ -296,6 +321,8 @@ export class Player {
     const state = this.player.getPlayerState();
     const target = expectedPosition(playback, this.room.clock.now());
     this.duration.set(this.player.getDuration() || 0);
+    // getVideoData không có trong tài liệu chính thức, nên phải chịu được khi nó biến mất.
+    this.videoTitle.set((this.player as TitledPlayer).getVideoData?.()?.title ?? '');
 
     if (state !== PlayerState.playing) {
       this.drift.set(null);

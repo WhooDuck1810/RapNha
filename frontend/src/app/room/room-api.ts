@@ -2,6 +2,13 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+export interface FoundRoom {
+  code: string;
+  name: string;
+  /** Ghế trống tiếp theo, null khi phòng đã đầy. */
+  freeSeat: string | null;
+}
+
 export interface CreatedRoom {
   code: string;
   name: string;
@@ -16,8 +23,8 @@ export class RoomApi {
     return this.http.post<CreatedRoom>('/api/rooms', { videoUrl, name });
   }
 
-  find(code: string): Observable<{ code: string; name: string }> {
-    return this.http.get<{ code: string; name: string }>(`/api/rooms/${encodeURIComponent(code)}`);
+  find(code: string): Observable<FoundRoom> {
+    return this.http.get<FoundRoom>(`/api/rooms/${encodeURIComponent(code)}`);
   }
 }
 

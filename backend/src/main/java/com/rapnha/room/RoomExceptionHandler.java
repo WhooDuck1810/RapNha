@@ -1,5 +1,7 @@
 package com.rapnha.room;
 
+import com.rapnha.ratelimit.TooManyRequestsException;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -18,6 +20,11 @@ public class RoomExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(InvalidVideoLinkException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(TooManyRequestsException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
 	}
 
 	@ExceptionHandler

@@ -18,7 +18,17 @@ spring:
 server:
   address: 127.0.0.1
   port: ${BACKEND_PORT:8080}
+  # Lấy IP thật của người dùng từ X-Forwarded-For, nhưng chỉ tin proxy chạy trên chính máy này.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: "127\\.\\d+\\.\\d+\\.\\d+|::1|0:0:0:0:0:0:0:1"
 
 rapnha:
   # Các địa chỉ web được phép mở WebSocket, cách nhau bằng dấu phẩy.
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}
+  livekit:
+    url: ${LIVEKIT_URL:ws://localhost:7880}
+    api-url: ${LIVEKIT_API_URL:http://127.0.0.1:7880}
+    api-key: ${LIVEKIT_API_KEY:devkey}
+    api-secret: ${LIVEKIT_API_SECRET:rapnha_dev_only_secret_0123456789abcdef}

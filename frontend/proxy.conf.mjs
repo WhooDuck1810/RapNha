@@ -10,7 +10,8 @@ if (existsSync(envFile)) {
 
 const target = `http://127.0.0.1:${process.env.BACKEND_PORT ?? 8080}`;
 
+// xfwd gửi IP thật của người dùng qua X-Forwarded-For, backend cần để rate limit.
 export default {
-  '/api': { target },
-  '/ws': { target, ws: true },
+  '/api': { target, xfwd: true },
+  '/ws': { target, ws: true, xfwd: true },
 };

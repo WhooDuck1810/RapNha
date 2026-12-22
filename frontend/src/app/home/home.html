@@ -1,5 +1,8 @@
 <div class="page">
-  <header class="brand">RapNha</header>
+  <header>
+    <span class="brand">RapNha</span>
+    <p class="health" role="status" [attr.data-state]="health()">{{ healthLabel() }}</p>
+  </header>
 
   <main>
     <section class="open" aria-labelledby="open-title">
@@ -52,7 +55,9 @@
     </section>
   </main>
 
-  <footer>
-    <p class="health" role="status" [attr.data-state]="health()">{{ healthLabel() }}</p>
-  </footer>
+  <div class="seats" aria-hidden="true">
+    @for (seat of seats; track seat) {
+      <span>{{ seat }}</span>
+    }
+  </div>
 </div>

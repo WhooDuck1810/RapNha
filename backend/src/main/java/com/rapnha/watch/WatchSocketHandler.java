@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.rapnha.call.CallService;
+import com.rapnha.ratelimit.ClientRateLimiter;
 import com.rapnha.room.RoomNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -33,14 +35,21 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 
 	private final LiveRoomRegistry registry;
 
+	private final CallService callService;
+
+	private final ClientRateLimiter rateLimiter;
+
 	private final JsonMapper jsonMapper;
 
 	private final Validator validator;
 
 	private final Clock clock;
 
-	public WatchSocketHandler(LiveRoomRegistry registry, JsonMapper jsonMapper, Validator validator, Clock clock) {
+	public WatchSocketHandler(LiveRoomRegistry registry, CallService callService, ClientRateLimiter rateLimiter,
+			JsonMapper jsonMapper, Validator validator, Clock clock) {
 		this.registry = registry;
+		this.callService = callService;
+		this.rateLimiter = rateLimiter;
 		this.jsonMapper = jsonMapper;
 		this.validator = validator;
 		this.clock = clock;
@@ -97,10 +106,14 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 	}
 
 	private void dispatch(ClientConnection connection, ClientMessage message, long now) {
-		if (connection.room != null) {
+		if (connection.room != null && message instanceof ClientMessage.CallToken) {
+			sendCallToken(connection);
+		}
+		else if (connection.room != null) {
 			connection.room.handle(connection.memberId, message, now);
 		}
 		else if (message instanceof ClientMessage.Join join) {
+			requireJoinAllowed(connection);
 			join(connection, join, now);
 		}
 		else {
@@ -109,15 +122,30 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 	}
 
 	private void join(ClientConnection connection, ClientMessage.Join join, long now) {
-		LiveRoom room;
+		LiveRoomRegistry.Entry entry;
 		try {
-			room = registry.open(join.code(), now);
+			entry = registry.open(join.code());
 		}
 		catch (RoomNotFoundException ex) {
 			throw WatchException.fatal("ROOM_NOT_FOUND", ex.getMessage());
 		}
-		connection.memberId = room.join(join, connection, now);
-		connection.room = room;
+		connection.memberId = entry.liveRoom().join(join, connection, now);
+		connection.roomCode = entry.room().getCode();
+		connection.room = entry.liveRoom();
+	}
+
+	/** Mỗi lần join cũng là một lần thử mã vé. Client bị đóng kết nối sẽ tự thử lại, mỗi lần chờ lâu hơn. */
+	private void requireJoinAllowed(ClientConnection connection) {
+		if (!rateLimiter.allowLookup(connection.remoteIp)) {
+			connection.close();
+			throw WatchException.of("RATE_LIMITED", "Bạn thử hơi nhiều lần, chờ một chút nhé.");
+		}
+	}
+
+	private void sendCallToken(ClientConnection connection) {
+		MemberView member = connection.room.requireMember(connection.memberId);
+		String token = callService.createToken(connection.roomCode, member.id(), member.nickname());
+		connection.send(new ServerMessage.CallToken(callService.url(), token));
 	}
 
 	@Override
@@ -138,7 +166,6 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 				connection.close();
 			}
 		}
-		registry.cleanUp(now);
 	}
 
 	private static WatchException invalidMessage() {

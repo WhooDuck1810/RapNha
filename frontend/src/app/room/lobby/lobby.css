@@ -1,0 +1,133 @@
+h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24.5rem;
+  gap: 1.5rem;
+  align-items: start;
+  margin-top: 1.75rem;
+}
+
+.preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: 2.75rem 2.75rem 0.5rem 0.5rem;
+  background: var(--surface);
+  color: var(--muted);
+  overflow: hidden;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Như soi gương; người khác vẫn thấy hình đúng chiều */
+  transform: scaleX(-1);
+}
+
+.toggles {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.toggles button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 3.25rem;
+}
+
+.toggles .on {
+  background: var(--text);
+  color: var(--ground);
+}
+
+.hint {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.error {
+  margin-top: 0.75rem;
+  color: var(--ticket);
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+label {
+  margin-bottom: -0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ticket {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0;
+  padding: 1.25rem 1.75rem;
+  border-radius: 0.75rem;
+  background: var(--ticket);
+  color: var(--ground);
+}
+
+.ticket::before,
+.ticket::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.625rem);
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--ground);
+}
+
+.ticket::before {
+  left: -0.625rem;
+}
+
+.ticket::after {
+  right: -0.625rem;
+}
+
+.room {
+  flex-basis: 100%;
+}
+
+dt {
+  font-size: 0.8125rem;
+}
+
+dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.enter {
+  height: 3.25rem;
+  background: var(--marigold);
+  color: var(--ground);
+}
+
+@media (max-width: 56rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

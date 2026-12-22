@@ -2,6 +2,7 @@ package com.rapnha.watch;
 
 import java.io.IOException;
 
+import com.rapnha.ratelimit.TokenBucket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,25 +33,33 @@ class ClientConnection implements MessageSender {
 
 	private final TokenBucket controls;
 
+	private final TokenBucket callTokens;
+
+	final String remoteIp;
+
 	final long openedAt;
 
 	volatile long lastMessageAt;
 
-	/** Cả hai là null cho đến khi join thành công. */
+	/** Cả ba là null cho đến khi join thành công. */
 	volatile LiveRoom room;
 
 	volatile String memberId;
+
+	volatile String roomCode;
 
 	ClientConnection(WebSocketSession session, JsonMapper jsonMapper, long now) {
 		// Decorator cho phép nhiều thread gửi an toàn và cắt client nhận quá chậm.
 		this.session = new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MILLIS, SEND_BUFFER_BYTES);
 		this.jsonMapper = jsonMapper;
+		this.remoteIp = session.getRemoteAddress() != null ? session.getRemoteAddress().getHostString() : "unknown";
 		this.openedAt = now;
 		this.lastMessageAt = now;
 		this.allMessages = new TokenBucket(40, 15, now);
 		this.chat = new TokenBucket(5, 1, now);
 		this.reactions = new TokenBucket(8, 3, now);
 		this.controls = new TokenBucket(10, 3, now);
+		this.callTokens = new TokenBucket(5, 0.2, now);
 	}
 
 	boolean allowAnyMessage(long now) {
@@ -61,6 +70,8 @@ class ClientConnection implements MessageSender {
 		return switch (message) {
 			case ClientMessage.Chat m -> chat.tryTake(now);
 			case ClientMessage.Reaction m -> reactions.tryTake(now);
+			case ClientMessage.CallToken m -> callTokens.tryTake(now);
+			case ClientMessage.Leave m -> true;
 			case ClientMessage.Ping m -> true;
 			case ClientMessage.Ended m -> true;
 			default -> controls.tryTake(now);
