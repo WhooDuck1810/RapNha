@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: rapnha
+  config:
+    # Đọc .env ở thư mục gốc của repo (nếu có). Biến môi trường thật vẫn được ưu tiên hơn.
+    import: "optional:file:../.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5433}/${DB_NAME:rapnha}
+    username: ${DB_USER:rapnha}
+    password: ${DB_PASSWORD:rapnha_dev}
+    hikari:
+      connection-timeout: 3000 # ms, để /api/health báo lỗi nhanh khi DB không phản hồi
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # schema do Flyway quản lý
+
+server:
+  address: 127.0.0.1
+  port: ${BACKEND_PORT:8080}

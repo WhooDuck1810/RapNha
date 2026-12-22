@@ -1,0 +1,32 @@
+name: rapnha
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-rapnha}
+      POSTGRES_USER: ${DB_USER:-rapnha}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-rapnha_dev}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      # Từ bản 18, image postgres lưu data trong thư mục con của /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-rapnha_dev_only_secret_0123456789abcdef}"
+    ports:
+      - "127.0.0.1:7880:7880" # HTTP + WebSocket
+      - "127.0.0.1:7881:7881" # WebRTC qua TCP
+      - "127.0.0.1:7882:7882/udp" # WebRTC qua UDP
+
+volumes:
+  postgres-data:

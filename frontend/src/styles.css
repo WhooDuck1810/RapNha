@@ -1,0 +1,50 @@
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/600.css';
+
+:root {
+  --ground: #0e1f1c;
+  --surface: #17302b;
+  --raised: #214039;
+  --line: #3b6157;
+  --text: #f2f5ea;
+  --muted: #a9c0b7;
+  --marigold: #ffc23d;
+  --tomato: #f2543d;
+  --ticket: #f4a9b5;
+
+  --font-display: 'Bricolage Grotesque Variable', sans-serif;
+  --font-body: 'Be Vietnam Pro', sans-serif;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--font-body);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--marigold);
+  outline-offset: 3px;
+}
