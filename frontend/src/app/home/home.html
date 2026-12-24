@@ -16,6 +16,9 @@
         }
         <span class="name">{{ session.displayName }}</span>
         <a routerLink="/lich-su">Phim đã xem</a>
+        @if (features().privateMode) {
+          <a routerLink="/tai-khoan">Đổi mật khẩu</a>
+        }
         <button type="button" (click)="signOut()">Đăng xuất</button>
       </div>
     } @else if (features().login) {

@@ -110,8 +110,10 @@ export class RoomSocket implements OnDestroy {
   }
 
   private connect(): void {
-    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new WebSocket(`${protocol}//${location.host}/ws`);
+    // Tính từ <base href>, vì app có thể chạy dưới một đường dẫn con
+    const url = new URL('ws', document.baseURI);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(url);
     this.socket = socket;
 
     socket.onopen = () => void this.sendJoin(socket);
@@ -191,6 +193,10 @@ export class RoomSocket implements OnDestroy {
         if (message.fatal) {
           this.closedReason.set(message.message);
           this.disconnect();
+          if (message.code === 'SESSION_ENDED') {
+            // Không còn session thì App chuyển sang trang đăng nhập
+            void this.auth.refresh();
+          }
         } else {
           this.showNotice(message.message);
         }

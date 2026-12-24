@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import com.rapnha.account.ActiveSessions;
+import com.rapnha.account.PrivateModeProperties;
 import com.rapnha.ratelimit.ClientRateLimiter;
 import com.rapnha.ratelimit.ClientRateLimiter.Limit;
 import com.rapnha.room.RoomAccess;
@@ -14,6 +16,7 @@ import com.rapnha.web.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -52,12 +55,22 @@ public class UploadController {
 
 	private final ClientRateLimiter rateLimiter;
 
+	private final ActiveSessions sessions;
+
+	private final PrivateModeProperties privateMode;
+
+	private final String basePath;
+
 	UploadController(UploadService uploads, VideoStorage storage, RoomAccess roomAccess,
-			ClientRateLimiter rateLimiter) {
+			ClientRateLimiter rateLimiter, ActiveSessions sessions, PrivateModeProperties privateMode,
+			@Value("${server.servlet.context-path:}") String basePath) {
 		this.uploads = uploads;
 		this.storage = storage;
 		this.roomAccess = roomAccess;
 		this.rateLimiter = rateLimiter;
+		this.sessions = sessions;
+		this.privateMode = privateMode;
+		this.basePath = basePath;
 	}
 
 	public record UploadList(List<UploadView> videos, UploadService.Usage usage) {
@@ -112,6 +125,9 @@ public class UploadController {
 	ResponseEntity<Resource> watch(@PathVariable String code, @PathVariable UUID id, @PathVariable String ticket,
 			@PathVariable String file) {
 		RoomMember member = roomAccess.requireTicket(code, ticket);
+		if (privateMode.enabled() && !sessions.hasActiveSession(member.accountId())) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
 		String name = file.substring(1);
 		if (!HLS_FILE.matcher(name).matches() || !uploads.isReady(member.roomId(), id)) {
 			return ResponseEntity.notFound().build();
@@ -125,8 +141,10 @@ public class UploadController {
 	}
 
 	private UploadView view(UploadedVideo video, RoomMember member, String memberToken) {
-		String playlistUrl = video.getStatus() == UploadStatus.READY ? "/api/rooms/%s/uploads/%s/watch/%s/master.m3u8"
-			.formatted(member.roomCode(), video.getId(), roomAccess.watchTicket(memberToken)) : null;
+		String playlistUrl = video.getStatus() == UploadStatus.READY 
+				? basePath + "/api/rooms/%s/uploads/%s/watch/%s/master.m3u8".formatted(member.roomCode(), video.getId(), 
+						roomAccess.watchTicket(memberToken))
+				: null;
 		return UploadView.of(video, video.isManagedBy(member), playlistUrl);
 	}
 

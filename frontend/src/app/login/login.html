@@ -1,0 +1,32 @@
+<main>
+  <span class="brand">RapNha</span>
+  <h1>Đăng nhập</h1>
+  <form (submit)="signIn($event, name.value, password)">
+    <label for="login-name">Tên đăng nhập</label>
+    <input
+      #name
+      id="login-name"
+      type="text"
+      required
+      maxlength="100"
+      autocomplete="username"
+      autocapitalize="none"
+      spellcheck="false"
+    />
+    <label for="login-password">Mật khẩu</label>
+    <input
+      #password
+      id="login-password"
+      type="password"
+      required
+      maxlength="200"
+      autocomplete="current-password"
+    />
+    <p class="error" role="alert">{{ error() }}</p>
+    <button type="submit" class="primary" [disabled]="busy()">
+      {{ busy() ? 'Đang đăng nhập…' : 'Đăng nhập' }}
+    </button>
+  </form>
+  <p class="muted">Mỗi tài khoản chỉ dùng được ở một nơi trong cùng một lúc.</p>
+  <a class="muted" routerLink="/rieng-tu">Điều khoản và quyền riêng tư</a>
+</main>

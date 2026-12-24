@@ -20,11 +20,11 @@ export class RoomApi {
   private readonly http = inject(HttpClient);
 
   create(videoUrl: string, name: string): Observable<CreatedRoom> {
-    return this.http.post<CreatedRoom>('/api/rooms', { videoUrl, name });
+    return this.http.post<CreatedRoom>('api/rooms', { videoUrl, name });
   }
 
   find(code: string): Observable<FoundRoom> {
-    return this.http.get<FoundRoom>(`/api/rooms/${encodeURIComponent(code)}`);
+    return this.http.get<FoundRoom>(`api/rooms/${encodeURIComponent(code)}`);
   }
 }
 

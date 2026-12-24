@@ -22,21 +22,32 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
- * Khách dùng được mọi thứ trừ /api/me. Đăng nhập bằng Google (OAuth2 login), sau đó mỗi request tự mang access token
+ * Bình thường khách dùng được mọi thứ trừ /api/me. Trong chế độ riêng tư thì mọi thứ đều cần đăng nhập. Đăng nhập bằng Google (OAuth2 login), sau đó mỗi request tự mang access token
  * trong header Authorization, nên server không cần giữ session.
  */
 @Configuration
-@EnableConfigurationProperties(LoginProperties.class)
+@EnableConfigurationProperties({ LoginProperties.class, PrivateModeProperties.class })
 class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, LoginProperties properties, AccessTokens accessTokens,
-			LoginSuccessHandler onLogin) throws Exception {
-		http.authorizeHttpRequests((requests) -> requests.requestMatchers("/api/me/**")
-			.authenticated()
-			.anyRequest()
-			.permitAll());
-		http.oauth2ResourceServer((server) -> server.jwt((jwt) -> jwt.decoder(accessTokens.decoder())));
+			LoginSuccessHandler onLogin, PrivateModeProperties privateMode) throws Exception {
+		if (privateMode.enabled()) {
+			// /ws tự kiểm tra access token trong message join. Link xem video dùng vé riêng, xem UploadController.
+			http.authorizeHttpRequests((requests) -> requests
+				.requestMatchers("/api/health", "/api/features", "/api/auth/**", "/ws",
+						"/api/rooms/*/uploads/*/watch/**")
+				.permitAll()
+				.anyRequest()
+				.authenticated());
+		}
+		else {
+			http.authorizeHttpRequests((requests) -> requests.requestMatchers("/api/me/**")
+				.authenticated()
+				.anyRequest()
+				.permitAll());
+		}
+		http.oauth2ResourceServer((server) -> server.jwt((jwt) -> jwt.decoder(accessTokens::decode)));
 		http.exceptionHandling((errors) -> errors
 			.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
 		http.securityContext(
@@ -49,7 +60,7 @@ class SecurityConfig {
 			.requireCsrfProtectionMatcher(
 					PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/**")));
 
-		if (properties.enabled()) {
+		if (properties.enabled() && !privateMode.enabled()) {
 			http.oauth2Login((login) -> login.clientRegistrationRepository(
 					new InMemoryClientRegistrationRepository(googleRegistration(properties)))
 				.authorizedClientRepository(new NoAuthorizedClients())
@@ -59,6 +70,11 @@ class SecurityConfig {
 					.sendRedirect(properties.publicUrl() + "/?dang-nhap=loi")));
 		}
 		return http.build();
+	}
+
+	@Bean
+	AllowedIpFilter allowedIpFilter(PrivateModeProperties privateMode) {
+		return new AllowedIpFilter(privateMode);
 	}
 
 	private static ClientRegistration googleRegistration(LoginProperties properties) {

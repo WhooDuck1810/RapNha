@@ -23,14 +23,14 @@ export class HistoryApi {
   private readonly http = inject(HttpClient);
 
   list(): Observable<HistoryEntry[]> {
-    return this.http.get<HistoryEntry[]>('/api/me/history');
+    return this.http.get<HistoryEntry[]>('api/me/history');
   }
 
   delete(id: string): Observable<void> {
-    return this.http.delete<void>(`/api/me/history/${id}`);
+    return this.http.delete<void>(`api/me/history/${id}`);
   }
 
   deleteAll(): Observable<void> {
-    return this.http.delete<void>('/api/me/history');
+    return this.http.delete<void>('api/me/history');
   }
 }

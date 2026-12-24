@@ -51,6 +51,9 @@ class ClientConnection implements MessageSender {
 
 	volatile UUID roomId;
 
+	/** Lần đăng nhập của người này, null nếu là khách. */
+	volatile UUID sessionId;
+
 	ClientConnection(WebSocketSession session, JsonMapper jsonMapper, long now) {
 		// Decorator cho phép nhiều thread gửi an toàn và cắt client nhận quá chậm.
 		this.session = new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MILLIS, SEND_BUFFER_BYTES);

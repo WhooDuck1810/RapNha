@@ -186,7 +186,7 @@ export class Uploads implements OnDestroy {
   }
 
   private url(path = ''): string {
-    return `/api/rooms/${this.room.roomCode()}/uploads${path}`;
+    return `api/rooms/${this.room.roomCode()}/uploads${path}`;
   }
 
   private headers(): Record<string, string> {

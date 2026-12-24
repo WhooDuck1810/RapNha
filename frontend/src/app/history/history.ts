@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Auth } from '../account/auth';
+import { FeatureService } from '../features';
 import { HistoryApi, HistoryEntry } from './history-api';
 
 const DATE = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeStyle: 'short' });
@@ -17,6 +18,7 @@ export class History {
   private readonly router = inject(Router);
   protected readonly auth = inject(Auth);
 
+  protected readonly features = inject(FeatureService).features;
   protected readonly loginUrl = Auth.LOGIN_URL;
   /** undefined khi đang tải. */
   protected readonly entries = signal<HistoryEntry[] | undefined>(undefined);

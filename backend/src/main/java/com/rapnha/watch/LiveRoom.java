@@ -162,6 +162,11 @@ public class LiveRoom {
 		return member.toView();
 	}
 
+	/** Rỗng nếu là khách hoặc không còn giữ ghế. */
+	public synchronized Optional<UUID> accountOf(String memberId) {
+		return Optional.ofNullable(findById(memberId)).map((member) -> member.accountId);
+	}
+
 	public synchronized Optional<MemberView> findMember(String token) {
 		return Optional.ofNullable(findByToken(token)).map(Member::toView);
 	}

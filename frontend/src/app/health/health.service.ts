@@ -14,7 +14,7 @@ export class HealthService {
   private readonly http = inject(HttpClient);
 
   check(): Observable<HealthState> {
-    return this.http.get<HealthResponse>('/api/health').pipe(
+    return this.http.get<HealthResponse>('api/health').pipe(
       map((): HealthState => 'up'),
       // Backend trả 503 khi còn sống nhưng mất kết nối database.
       catchError((error: HttpErrorResponse) =>

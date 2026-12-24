@@ -59,7 +59,7 @@ class UploadSpaceTest {
 	}
 
 	private UploadedVideo create(long size) {
-		return uploads.create(new RoomMember(UUID.randomUUID(), "ABC234", "m1", "Chủ", true),
+		return uploads.create(new RoomMember(UUID.randomUUID(), "ABC234", "m1", "Chủ", true, null),
 				new CreateUploadRequest("Phim", size, true));
 	}
 

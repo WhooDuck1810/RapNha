@@ -133,7 +133,8 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 	public record Entry(Room room, LiveRoom liveRoom) {
 
 		private RoomMember toRoomMember(Optional<MemberView> member) {
-			return member.map((m) -> new RoomMember(room.getId(), room.getCode(), m.id(), m.nickname(), m.host()))
+			return member.map((m) -> new RoomMember(room.getId(), room.getCode(), m.id(), m.nickname(), m.host(),
+					liveRoom.accountOf(m.id()).orElse(null)))
 				.orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "Bạn cần ở trong phòng để làm việc này."));
 		}
 

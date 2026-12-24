@@ -15,21 +15,17 @@ describe('Trang chủ', () => {
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
-    harness = await RouterTestingHarness.create('/');
+    const opening = RouterTestingHarness.create('/');
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('api/features').flush({ login: false, privateMode: false });
+    harness = await opening;
     page = harness.fixture.nativeElement;
-    answerFeatures(false);
   });
 
   afterEach(() => http.verify());
 
-  /** Auth và FeatureService cùng hỏi server đang bật tính năng nào. */
-  const answerFeatures = (login: boolean) =>
-    http
-      .match('/api/features')
-      .forEach((r) => r.flush({ youTubeSearch: false, login, upload: false }));
-
   it('ẩn phần đăng nhập khi server chưa có key Google', async () => {
-    http.expectOne('/api/health').flush({ status: 'UP', database: 'UP' });
+    http.expectOne('api/health').flush({ status: 'UP', database: 'UP' });
     await harness.fixture.whenStable();
     expect(page.querySelector('.login')).toBeNull();
   });
@@ -37,7 +33,7 @@ describe('Trang chủ', () => {
   const healthText = () => page.querySelector('.health')?.textContent;
 
   it('hiện tiêu đề và báo máy chủ đang chạy', async () => {
-    http.expectOne('/api/health').flush({ status: 'UP', database: 'UP' });
+    http.expectOne('api/health').flush({ status: 'UP', database: 'UP' });
     await harness.fixture.whenStable();
 
     expect(page.querySelector('h1')?.textContent).toContain('Tối nay xem gì?');
@@ -46,7 +42,7 @@ describe('Trang chủ', () => {
 
   it('báo mất kết nối database khi backend trả 503', async () => {
     http
-      .expectOne('/api/health')
+      .expectOne('api/health')
       .flush(
         { status: 'DOWN', database: 'DOWN' },
         { status: 503, statusText: 'Service Unavailable' },
@@ -57,11 +53,11 @@ describe('Trang chủ', () => {
   });
 
   it('hiện lỗi của backend khi link không hợp lệ', async () => {
-    http.expectOne('/api/health').flush({ status: 'UP', database: 'UP' });
+    http.expectOne('api/health').flush({ status: 'UP', database: 'UP' });
     page.querySelector<HTMLInputElement>('#video-url')!.value = 'https://example.com';
     page.querySelector('.open-form')!.dispatchEvent(new Event('submit'));
     http
-      .expectOne('/api/rooms')
+      .expectOne('api/rooms')
       .flush(
         { detail: 'Đây không phải link video YouTube hợp lệ.' },
         { status: 400, statusText: 'Bad Request' },

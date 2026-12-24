@@ -31,7 +31,7 @@ export class YouTubeApiClient {
   }
 
   private url(action: string): string {
-    return `/api/rooms/${this.room.roomCode()}/youtube/${action}`;
+    return `api/rooms/${this.room.roomCode()}/youtube/${action}`;
   }
 
   private headers(): Record<string, string> {

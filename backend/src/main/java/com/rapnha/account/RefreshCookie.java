@@ -4,6 +4,7 @@ import java.time.Duration;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -16,8 +17,11 @@ class RefreshCookie {
 
 	private final boolean secure;
 
-	RefreshCookie(LoginProperties properties) {
+	private final String path;
+
+	RefreshCookie(LoginProperties properties, @Value("${server.servlet.context-path:}") String basePath) {
 		this.secure = properties.usesHttps();
+		this.path = basePath + "/api/auth";
 	}
 
 	void write(HttpServletResponse response, String token) {
@@ -33,7 +37,7 @@ class RefreshCookie {
 			.httpOnly(true)
 			.secure(secure)
 			.sameSite("Strict")
-			.path("/api/auth")
+			.path(path)
 			.maxAge(maxAge)
 			.build();
 		response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());

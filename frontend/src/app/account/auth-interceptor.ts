@@ -4,7 +4,7 @@ import { catchError, from, switchMap, throwError } from 'rxjs';
 import { Auth } from './auth';
 
 /** Chỉ những API này quan tâm người gọi là ai. */
-const NEEDS_TOKEN = /^\/api\/(me|rooms)(\/|$)/;
+const NEEDS_TOKEN = /^api\/(me|rooms)(\/|$)/;
 
 /** Gắn access token. Token bị từ chối (ví dụ server vừa khởi động lại) thì đổi token rồi thử lại một lần. */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {

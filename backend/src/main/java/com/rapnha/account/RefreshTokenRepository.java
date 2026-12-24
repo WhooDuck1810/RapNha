@@ -17,6 +17,8 @@ interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
 
 	void deleteByFamilyId(UUID familyId);
 
+	void deleteByAccountIdAndFamilyIdNot(UUID accountId, UUID familyId);
+
 	void deleteByExpiresAtBefore(Instant now);
 
 }

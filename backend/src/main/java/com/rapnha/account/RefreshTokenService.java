@@ -37,12 +37,29 @@ public class RefreshTokenService {
 		this.clock = clock;
 	}
 
-	record Rotated(UUID accountId, String token) {
+	/** @param familyId id của lần đăng nhập */
+	record Rotated(UUID accountId, UUID familyId, String token) {
 	}
 
 	@Transactional
 	public String issue(UUID accountId) {
-		return create(accountId, UUID.randomUUID());
+		return issue(accountId, UUID.randomUUID());
+	}
+
+	@Transactional
+	public String issue(UUID accountId, UUID familyId) {
+		return create(accountId, familyId);
+	}
+
+	@Transactional
+	public Optional<UUID> familyOf(String token) {
+		return tokens.findByTokenHash(SecretToken.hash(token)).map(RefreshToken::getFamilyId);
+	}
+
+	/** Huỷ mọi lần đăng nhập khác của tài khoản này. */
+	@Transactional
+	public void revokeOthers(UUID accountId, UUID familyId) {
+		tokens.deleteByAccountIdAndFamilyIdNot(accountId, familyId);
 	}
 
 	/** Trả về rỗng nếu token sai, hết hạn hoặc bị dùng lại. */
@@ -59,7 +76,8 @@ public class RefreshTokenService {
 			return Optional.empty();
 		}
 		current.markUsed(now);
-		return Optional.of(new Rotated(current.getAccountId(), create(current.getAccountId(), current.getFamilyId())));
+		return Optional.of(new Rotated(current.getAccountId(), current.getFamilyId(),
+				create(current.getAccountId(), current.getFamilyId())));
 	}
 
 	@Transactional

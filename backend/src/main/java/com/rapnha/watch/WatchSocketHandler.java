@@ -7,6 +7,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.rapnha.account.AccessTokens;
+import com.rapnha.account.ActiveSessions;
+import com.rapnha.account.PrivateModeProperties;
 import com.rapnha.call.CallService;
 import com.rapnha.ratelimit.ClientRateLimiter;
 import com.rapnha.ratelimit.ClientRateLimiter.Limit;
@@ -14,9 +16,12 @@ import com.rapnha.room.RoomNotFoundException;
 import com.rapnha.upload.UploadService;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -27,6 +32,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 /** Nhận message từ WebSocket: kiểm tra kích thước, rate limit, định dạng rồi chuyển cho LiveRoom. */
 @Component
 public class WatchSocketHandler extends TextWebSocketHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(WatchSocketHandler.class);
 
 	private static final int MAX_MESSAGE_BYTES = 4096;
 
@@ -43,6 +50,10 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 
 	private final AccessTokens accessTokens;
 
+	private final ActiveSessions sessions;
+
+	private final boolean privateMode;
+
 	private final UploadService uploads;
 
 	private final ClientRateLimiter rateLimiter;
@@ -54,10 +65,12 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 	private final Clock clock;
 
 	public WatchSocketHandler(LiveRoomRegistry registry, CallService callService, AccessTokens accessTokens,
-			UploadService uploads, ClientRateLimiter rateLimiter, JsonMapper jsonMapper, Validator validator, Clock clock) {
+			ActiveSessions sessions, PrivateModeProperties privateMode, UploadService uploads, ClientRateLimiter rateLimiter, JsonMapper jsonMapper, Validator validator, Clock clock) {
 		this.registry = registry;
 		this.callService = callService;
 		this.accessTokens = accessTokens;
+		this.sessions = sessions;
+		this.privateMode = privateMode.enabled();
 		this.uploads = uploads;
 		this.rateLimiter = rateLimiter;
 		this.jsonMapper = jsonMapper;
@@ -136,6 +149,11 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 	}
 
 	private void join(ClientConnection connection, ClientMessage.Join join, long now) {
+		// Kiểm tra đăng nhập trước, để người lạ không dò được mã vé
+		AccessTokens.Login login = accessTokens.login(join.accessToken()).orElse(null);
+		if (privateMode && login == null) {
+			throw sessionEnded();
+		}
 		LiveRoomRegistry.Entry entry;
 		try {
 			entry = registry.open(join.code());
@@ -143,8 +161,9 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 		catch (RoomNotFoundException ex) {
 			throw WatchException.fatal("ROOM_NOT_FOUND", ex.getMessage());
 		}
-		UUID accountId = accessTokens.accountId(join.accessToken()).orElse(null);
+		UUID accountId = login == null ? null : login.accountId();
 		connection.memberId = entry.liveRoom().join(join, accountId, connection, now);
+		connection.sessionId = login == null ? null : login.sessionId();
 		connection.roomCode = entry.room().getCode();
 		connection.roomId = entry.room().getId();
 		connection.room = entry.liveRoom();
@@ -181,7 +200,30 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 			if (neverJoined || idle) {
 				connection.close();
 			}
+			else if (privateMode && connection.room != null) {
+				keepSession(connection, now);
+			}
 		}
+	}
+
+	/** Đang ở trong phòng thì phiên đăng nhập được gia hạn; phiên đã kết thúc thì mất ghế ngay. */
+	private void keepSession(ClientConnection connection, long now) {
+		try {
+			if (!sessions.renew(connection.sessionId)) {
+				connection.send(sessionEnded().toMessage());
+				connection.room.handle(connection.memberId, new ClientMessage.Leave(), now);
+			}
+		}
+		catch (DataAccessException ex) {
+			log.warn("Could not check a session: {}", ex.getMessage());
+		}
+		catch (WatchException ex) {
+			connection.close();
+		}
+	}
+
+	private static WatchException sessionEnded() {
+		return WatchException.fatal("SESSION_ENDED", "Phiên đăng nhập đã kết thúc. Bạn đăng nhập lại nhé.");
 	}
 
 	private static WatchException invalidMessage() {

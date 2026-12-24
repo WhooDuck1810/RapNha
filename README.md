@@ -2,7 +2,7 @@
 
 Web app riêng tư để xem YouTube cùng bạn bè: đồng bộ video, chat, reaction và video call tối đa 6 người.
 
-Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng, video call, vote video tiếp theo, tìm YouTube trong app, tự giảm tiếng phim khi có người nói, chế độ tiết kiệm cho máy yếu, đăng nhập Google, lịch sử xem, và xem chung video tải từ máy lên.
+Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng, video call, vote video tiếp theo, tìm YouTube trong app, tự giảm tiếng phim khi có người nói, chế độ tiết kiệm cho máy yếu, đăng nhập bằng mật khẩu hoặc Google, lịch sử xem, và xem chung video tải từ máy lên.
 
 ## Phòng xem hoạt động thế nào
 
@@ -32,15 +32,38 @@ Trình duyệt gọi backend, backend gọi YouTube Data API v3, nên API key kh
 
 Để bật: tạo key ở Google Cloud Console (bật "YouTube Data API v3"), điền `YOUTUBE_API_KEY` trong `.env` rồi chạy lại backend. Không có key thì phần tìm tự ẩn.
 
-## Đăng nhập và lịch sử
+## Chế độ riêng tư: hai tài khoản có mật khẩu
 
-Đăng nhập là tuỳ chọn, khách vẫn vào phòng bằng tên như thường. Người đã đăng nhập có thêm trang "Phim đã xem", và là chủ của phòng mình tạo trên mọi trình duyệt.
+Bật bằng `PRIVATE_MODE=true` trong `.env`. Khi đó không có khách, không có đăng ký, không có Google. Mọi API, WebSocket, cuộc gọi và file video đều cần đăng nhập.
+
+- **Đúng hai tài khoản.** Database chỉ có hai chỗ, tài khoản thứ ba bị từ chối. Mật khẩu được lưu dưới dạng hash bcrypt.
+- **Mỗi tài khoản một người dùng.** Đăng nhập lần thứ hai bị từ chối khi tài khoản đang được dùng. Tải lại trang hoặc rớt mạng ngắn thì vẫn còn phiên. Phiên kết thúc khi đăng xuất, hoặc khoảng 2 phút sau khi đóng trang. Nếu chưa ai vào thay, trình duyệt cũ mở lại vẫn còn đăng nhập (tối đa 30 ngày).
+- **Chống dò mật khẩu.** Sai 5 lần với một tài khoản, hoặc 10 lần từ một IP, thì phải chờ 5 giây, rồi 10, 20 giây… tối đa 5 phút với tài khoản và 15 phút với IP. Không khoá vĩnh viễn, để người khác không cố tình khoá được tài khoản của bạn. Sai tên hay sai mật khẩu đều nhận cùng một câu báo lỗi.
+- **Mật khẩu.** Trên máy cá nhân, mật khẩu yếu chỉ bị cảnh báo trong log. Ở production thì cần ít nhất 12 ký tự, không chứa tên đăng nhập và không nằm trong danh sách hay gặp. Muốn bỏ yêu cầu này phải bật `ALLOW_WEAK_PASSWORDS` và điền `ALLOWED_IPS`, nếu không app từ chối chạy.
+
+Trên máy cá nhân, điền `LOCAL_ACCOUNT_1_NAME`, `LOCAL_ACCOUNT_1_PASSWORD` (và số 2) trong `.env`. Backend tạo tài khoản còn thiếu khi khởi động, không ghi đè mật khẩu đã đổi.
+
+Đổi mật khẩu: bấm "Đổi mật khẩu" ở trang chủ, hoặc dùng lệnh quản trị. Lệnh hỏi mật khẩu và không hiện chữ khi gõ:
+
+```powershell
+cd backend
+.\mvnw.cmd package -DskipTests
+java -jar target/backend-0.0.1-SNAPSHOT.jar account set <tên>
+java -jar target/backend-0.0.1-SNAPSHOT.jar account end-session <tên>
+java -jar target/backend-0.0.1-SNAPSHOT.jar account list
+```
+
+`end-session` kết thúc phiên đang dùng, dùng khi máy kia bị mất hoặc bị treo. Lệnh cuối cùng là `account delete <tên>`, xoá luôn lịch sử xem của tài khoản đó.
+
+## Đăng nhập Google và lịch sử
+
+Phần này dùng khi chế độ riêng tư tắt. Đăng nhập là tuỳ chọn, khách vẫn vào phòng bằng tên như thường. Người đã đăng nhập có thêm trang "Phim đã xem", và là chủ của phòng mình tạo trên mọi trình duyệt.
 
 1. Spring Security OAuth2 Client chuyển người dùng sang Google và nhận kết quả ở `/login/oauth2/code/google`. Session chỉ tồn tại trong bước này.
 2. Backend tạo refresh token, gửi trong cookie `HttpOnly`, `SameSite=Strict` và chỉ lưu hash vào database. Mỗi refresh token dùng một lần rồi đổi token mới. Token cũ bị dùng lại sau 10 giây thì cả lần đăng nhập đó bị huỷ.
 3. Trình duyệt đổi refresh token lấy access token (JWT, 10 phút), chỉ giữ trong bộ nhớ và gửi qua header `Authorization`.
 
-Hai API dùng cookie (`/api/auth/refresh`, `/api/auth/logout`) cần CSRF token. Các API khác không đọc cookie nên không cần.
+Các API dùng cookie (`/api/auth/...`) cần CSRF token. Các API khác không đọc cookie nên không cần.
 
 App chỉ lưu mã người dùng Google, tên và link ảnh đại diện, không xin email. Lịch sử chỉ lưu video id; tên video được hỏi lại YouTube khi mở trang và cần `YOUTUBE_API_KEY`.
 

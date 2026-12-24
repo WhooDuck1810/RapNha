@@ -58,7 +58,9 @@
           @if (list.length) {
             <button type="button" (click)="deleteAll()">Xoá hết lịch sử</button>
           }
-          <button type="button" class="danger" (click)="deleteAccount()">Xoá tài khoản</button>
+          @if (!features().privateMode) {
+            <button type="button" class="danger" (click)="deleteAccount()">Xoá tài khoản</button>
+          }
         </div>
       </section>
     }
