@@ -31,7 +31,7 @@ public sealed interface ClientMessage {
 			@NotBlank(message = "Bạn chưa nhập tên.") @Size(max = 24,
 					message = "Tên tối đa 24 ký tự.") String nickname,
 			@Size(max = 100) String memberToken, @Size(max = 100) String hostToken,
-			@Size(max = 100) String browserId) implements ClientMessage {
+			@Size(max = 100) String browserId, @Size(max = 1000) String accessToken) implements ClientMessage {
 	}
 
 	record Ping(double clientTime) implements ClientMessage {

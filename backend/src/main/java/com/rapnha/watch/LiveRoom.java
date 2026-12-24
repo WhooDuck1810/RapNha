@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-import com.rapnha.room.SecretToken;
+import com.rapnha.token.SecretToken;
 import com.rapnha.room.InvalidVideoLinkException;
 import com.rapnha.room.YouTubeLinkParser;
 
@@ -41,6 +41,9 @@ public class LiveRoom {
 
 	private final String hostTokenHash;
 
+	/** Account luôn được làm chủ phòng, null nếu phòng do khách tạo. */
+	private final UUID ownerAccountId;
+
 	private final Consumer<String> onSeatLost;
 
 	private final List<Member> members = new ArrayList<>();
@@ -49,7 +52,7 @@ public class LiveRoom {
 
 	private final List<ChatEntry> chat = new ArrayList<>();
 
-	/** Hash token ghế và hash mã trình duyệt của những người bị mời ra. */
+	/** Hash token ghế, hash mã trình duyệt và id account của những người bị mời ra. */
 	private final Set<String> bans = new HashSet<>();
 
 	private Playback playback;
@@ -66,9 +69,11 @@ public class LiveRoom {
 	private long lastSavedAt;
 
 	/** @param onSeatLost nhận id của người vừa mất ghế, chạy khi đang giữ lock nên không được chờ lâu */
-	public LiveRoom(String name, String hostTokenHash, RoomSnapshot saved, Consumer<String> onSeatLost, long now) {
+	public LiveRoom(String name, String hostTokenHash, UUID ownerAccountId, RoomSnapshot saved,
+			Consumer<String> onSeatLost, long now) {
 		this.name = name;
 		this.hostTokenHash = hostTokenHash;
+		this.ownerAccountId = ownerAccountId;
 		this.onSeatLost = onSeatLost;
 		this.playback = saved.playback();
 		this.ended = saved.ended();
@@ -83,12 +88,17 @@ public class LiveRoom {
 
 	// --- Vào và rời phòng ---
 
-	/** Trả về id của thành viên. Có memberToken hợp lệ thì lấy lại ghế cũ. */
-	public synchronized String join(ClientMessage.Join request, MessageSender connection, long now) {
-		boolean hasHostToken = SecretToken.matches(request.hostToken(), hostTokenHash);
+	/**
+	 * Trả về id của thành viên. Có memberToken hợp lệ thì lấy lại ghế cũ.
+	 * @param accountId account đã được xác thực, null nếu là khách
+	 */
+	public synchronized String join(ClientMessage.Join request, UUID accountId, MessageSender connection, long now) {
+		boolean mayHost = SecretToken.matches(request.hostToken(), hostTokenHash)
+				|| (accountId != null && accountId.equals(ownerAccountId));
 		String browserHash = request.browserId() != null ? SecretToken.hash(request.browserId()) : null;
 		// Chủ phòng thử mời ra một tab của chính mình thì không bị khoá ngoài phòng
-		if (isBanned(request.memberToken()) || (bans.contains(browserHash) && !hasHostToken)) {
+		boolean banned = bans.contains(browserHash) || (accountId != null && bans.contains(accountId.toString()));
+		if (isBanned(request.memberToken()) || (banned && !mayHost)) {
 			throw kicked();
 		}
 		Member member = findByToken(request.memberToken());
@@ -105,8 +115,9 @@ public class LiveRoom {
 		}
 		member.connection = connection;
 		member.browserHash = browserHash;
+		member.accountId = accountId;
 		member.nickname = request.nickname().strip();
-		if (hasHostToken) {
+		if (mayHost) {
 			claimHost(member, returning);
 		}
 		else {
@@ -156,6 +167,16 @@ public class LiveRoom {
 
 	public synchronized Set<String> memberIds() {
 		return members.stream().map((m) -> m.id).collect(Collectors.toSet());
+	}
+
+	/** Những người đang có mặt và video đang xem, để ghi lịch sử cho người đã đăng nhập. */
+	public synchronized Presence presence() {
+		boolean started = playback.playing() || playback.position() > 0;
+		List<Presence.Person> people = members.stream()
+			.filter(Member::isConnected)
+			.map((m) -> new Presence.Person(m.accountId, m.nickname))
+			.toList();
+		return new Presence(started ? playback.videoId() : null, people);
 	}
 
 	// --- Lưu trạng thái ---
@@ -325,6 +346,9 @@ public class LiveRoom {
 		bans.add(target.tokenHash);
 		if (target.browserHash != null) {
 			bans.add(target.browserHash);
+		}
+		if (target.accountId != null) {
+			bans.add(target.accountId.toString());
 		}
 		MessageSender connection = target.connection;
 		removeMember(target, now);

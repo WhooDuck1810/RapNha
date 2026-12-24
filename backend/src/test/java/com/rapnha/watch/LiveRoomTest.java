@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
-import com.rapnha.room.SecretToken;
+import com.rapnha.token.SecretToken;
 import org.junit.jupiter.api.Test;
 
 class LiveRoomTest {
@@ -15,11 +16,14 @@ class LiveRoomTest {
 
 	private static final String OTHER_LINK = "https://youtu.be/aqz-KE-bpKQ";
 
+	private static final UUID OWNER = UUID.randomUUID();
+
 	private final String hostToken = SecretToken.generate();
 
 	private final List<String> seatsLost = new ArrayList<>();
 
-	private final LiveRoom room = new LiveRoom("Rạp nhà", SecretToken.hash(hostToken), RoomSnapshot.initial(VIDEO, 0),
+	private final LiveRoom room = new LiveRoom("Rạp nhà", SecretToken.hash(hostToken), OWNER,
+			RoomSnapshot.initial(VIDEO, 0),
 			seatsLost::add, 0);
 
 	@Test
@@ -133,6 +137,25 @@ class LiveRoomTest {
 	}
 
 	@Test
+	void ownerAccountIsHostAndKickedAccountStaysOut() {
+		TestClient owner = signedIn("Chủ", OWNER);
+		assertThat(owner.self().host()).isTrue();
+		UUID guestAccount = UUID.randomUUID();
+		TestClient guest = signedIn("Khách", guestAccount);
+		assertThat(guest.self().host()).isFalse();
+
+		room.handle(owner.id, new ClientMessage.Kick(guest.id), 0);
+		assertWatchError("KICKED", () -> signedIn("Tên khác", guestAccount));
+	}
+
+	private TestClient signedIn(String nickname, UUID accountId) {
+		TestClient client = new TestClient();
+		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, null, null, null, null), accountId, client,
+				0);
+		return client;
+	}
+
+	@Test
 	void seatsAndChatSurviveARestart() {
 		TestClient an = join("An", 0);
 		TestClient binh = join("Bình", 0);
@@ -239,7 +262,7 @@ class LiveRoomTest {
 
 	/** Phòng mở lại từ trạng thái đã lưu, như khi backend khởi động lại. */
 	private LiveRoom restart(long now) {
-		return new LiveRoom("Rạp nhà", SecretToken.hash(hostToken), room.takeUnsavedState(now).orElseThrow(),
+		return new LiveRoom("Rạp nhà", SecretToken.hash(hostToken), OWNER, room.takeUnsavedState(now).orElseThrow(),
 				seatsLost::add, now);
 	}
 
@@ -253,13 +276,15 @@ class LiveRoomTest {
 
 	private TestClient join(String nickname, String memberToken, String token, long now) {
 		TestClient client = new TestClient();
-		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, token, null), client, now);
+		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, token, null, null), null,
+				client, now);
 		return client;
 	}
 
 	private static TestClient joinFrom(LiveRoom room, String nickname, String memberToken, String browserId, long now) {
 		TestClient client = new TestClient();
-		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, null, browserId), client, now);
+		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, null, browserId, null), null,
+				client, now);
 		return client;
 	}
 

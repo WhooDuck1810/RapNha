@@ -3,7 +3,30 @@
     <span class="brand">RapNha</span>
     <p class="health" role="status" [attr.data-state]="health()">{{ healthLabel() }}</p>
     <a class="privacy" routerLink="/rieng-tu">Điều khoản và quyền riêng tư</a>
+    @if (auth.session(); as session) {
+      <div class="account">
+        @if (session.avatarUrl) {
+          <img
+            [src]="session.avatarUrl"
+            alt=""
+            width="32"
+            height="32"
+            referrerpolicy="no-referrer"
+          />
+        }
+        <span class="name">{{ session.displayName }}</span>
+        <a routerLink="/lich-su">Phim đã xem</a>
+        <button type="button" (click)="signOut()">Đăng xuất</button>
+      </div>
+    } @else if (features().login) {
+      <a class="login" [href]="loginUrl">Đăng nhập bằng Google</a>
+    }
   </header>
+  @if (loginResult() === 'loi' && !auth.session()) {
+    <p class="login-error" role="alert">
+      Đăng nhập chưa thành công. Bạn thử lại, hoặc cứ dùng tiếp với tư cách khách.
+    </p>
+  }
 
   <main>
     <section class="open" aria-labelledby="open-title">

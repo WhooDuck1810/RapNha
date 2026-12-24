@@ -17,9 +17,20 @@ describe('Trang chủ', () => {
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create('/');
     page = harness.fixture.nativeElement;
+    answerFeatures(false);
   });
 
   afterEach(() => http.verify());
+
+  /** Auth và FeatureService cùng hỏi server đang bật tính năng nào. */
+  const answerFeatures = (login: boolean) =>
+    http.match('/api/features').forEach((r) => r.flush({ youTubeSearch: false, login }));
+
+  it('ẩn phần đăng nhập khi server chưa có key Google', async () => {
+    http.expectOne('/api/health').flush({ status: 'UP', database: 'UP' });
+    await harness.fixture.whenStable();
+    expect(page.querySelector('.login')).toBeNull();
+  });
 
   const healthText = () => page.querySelector('.health')?.textContent;
 

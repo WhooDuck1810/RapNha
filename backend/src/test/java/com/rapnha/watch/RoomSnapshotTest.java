@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class RoomSnapshotTest {
 
 	private final RoomSnapshot playing = new RoomSnapshot(new Playback("M7lc1UVf-VE", 3, 10, true, 1_000), false,
-			false, List.of(), List.of(new SavedMember("id", "hash", null, "A1", "An", true)), List.of(), Set.of());
+			false, List.of(), List.of(new SavedMember("id", "hash", null, "A1", "An", true, null)), List.of(), Set.of());
 
 	@Test
 	void shortRestartKeepsPlaying() {

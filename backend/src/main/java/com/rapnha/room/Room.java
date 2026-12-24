@@ -30,6 +30,10 @@ public class Room {
 	@Column(name = "host_token_hash", nullable = false, length = 64)
 	private String hostTokenHash;
 
+	/** Người tạo phòng nếu lúc đó đã đăng nhập; người này luôn được làm chủ phòng. */
+	@Column(name = "owner_account_id")
+	private UUID ownerAccountId;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -37,11 +41,13 @@ public class Room {
 		// JPA cần constructor rỗng
 	}
 
-	public Room(String code, String name, String videoId, String hostTokenHash, Instant createdAt) {
+	public Room(String code, String name, String videoId, String hostTokenHash, UUID ownerAccountId,
+			Instant createdAt) {
 		this.code = code;
 		this.name = name;
 		this.videoId = videoId;
 		this.hostTokenHash = hostTokenHash;
+		this.ownerAccountId = ownerAccountId;
 		this.createdAt = createdAt;
 	}
 
@@ -59,6 +65,10 @@ public class Room {
 
 	public String getVideoId() {
 		return videoId;
+	}
+
+	public UUID getOwnerAccountId() {
+		return ownerAccountId;
 	}
 
 	public String getHostTokenHash() {

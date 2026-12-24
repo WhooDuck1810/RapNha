@@ -21,7 +21,9 @@ public class ClientRateLimiter {
 
 		SEARCH_YOUTUBE(5, 0.1),
 
-		YOUTUBE_TITLES(20, 0.5);
+		YOUTUBE_TITLES(20, 0.5),
+
+		REFRESH_LOGIN(20, 0.5);
 
 		private final double capacity;
 

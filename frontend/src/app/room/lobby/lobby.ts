@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { Auth } from '../../account/auth';
 import { DeviceSelect } from '../call/device-select';
 import { MediaSettings, mediaErrorMessage } from '../call/media-settings';
 import { Icon } from '../icon/icon';
@@ -22,6 +23,7 @@ import { Icon } from '../icon/icon';
 })
 export class Lobby {
   protected readonly settings = inject(MediaSettings);
+  protected readonly auth = inject(Auth);
 
   readonly code = input.required<string>();
   readonly roomName = input.required<string>();

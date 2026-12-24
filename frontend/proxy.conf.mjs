@@ -13,5 +13,8 @@ const target = `http://127.0.0.1:${process.env.BACKEND_PORT ?? 8080}`;
 // xfwd gửi IP thật của người dùng qua X-Forwarded-For, backend cần để rate limit.
 export default {
   '/api': { target, xfwd: true },
+  // Hai bước đăng nhập Google do Spring Security xử lý
+  '/oauth2': { target, xfwd: true },
+  '/login/oauth2': { target, xfwd: true },
   '/ws': { target, ws: true, xfwd: true },
 };

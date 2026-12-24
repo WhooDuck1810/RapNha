@@ -1,6 +1,8 @@
 package com.rapnha.watch;
 
-import com.rapnha.room.SecretToken;
+import java.util.UUID;
+
+import com.rapnha.token.SecretToken;
 
 /** Một người đang giữ ghế. Token bí mật của người đó dùng để lấy lại ghế khi kết nối lại. */
 class Member {
@@ -13,6 +15,9 @@ class Member {
 
 	/** Hash của mã trình duyệt, để người bị mời ra không vào lại được. Có thể null. */
 	String browserHash;
+
+	/** null nếu là khách. */
+	UUID accountId;
 
 	String nickname;
 
@@ -35,6 +40,7 @@ class Member {
 		member.browserHash = saved.browserHash();
 		member.nickname = saved.nickname();
 		member.host = saved.host();
+		member.accountId = saved.accountId();
 		member.disconnectedAt = now;
 		return member;
 	}
@@ -52,7 +58,7 @@ class Member {
 	}
 
 	SavedMember toSaved() {
-		return new SavedMember(id, tokenHash, browserHash, seat, nickname, host);
+		return new SavedMember(id, tokenHash, browserHash, seat, nickname, host, accountId);
 	}
 
 }

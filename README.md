@@ -2,7 +2,7 @@
 
 Web app riêng tư để xem YouTube cùng bạn bè: đồng bộ video, chat, reaction và video call tối đa 6 người.
 
-Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng, video call, vote video tiếp theo, tìm YouTube trong app, tự giảm tiếng phim khi có người nói và chế độ tiết kiệm cho máy yếu.
+Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng, video call, vote video tiếp theo, tìm YouTube trong app, tự giảm tiếng phim khi có người nói, chế độ tiết kiệm cho máy yếu, đăng nhập Google và lịch sử xem.
 
 ## Phòng xem hoạt động thế nào
 
@@ -11,7 +11,7 @@ Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 
 - Quyền chủ phòng đi theo token bí mật lưu trong trình duyệt của người tạo phòng, không theo tên. Mất kết nối thì ghế được giữ 60 giây.
 - Video đang xem, vị trí và hàng đợi được lưu vào PostgreSQL (trong vòng 1 giây sau mỗi thay đổi, và 10 giây một lần khi đang phát). Backend khởi động lại trong 60 giây thì phòng phát tiếp, lâu hơn thì dừng ở vị trí đã lưu.
 - Ghế, 50 tin chat gần nhất, vote và danh sách người bị mời ra cũng được lưu. Ghế được giữ nếu backend tắt dưới 10 phút, sau đó mỗi người có 60 giây để nối lại. Chat được xoá khi phòng không hoạt động 30 ngày.
-- Người bị mời ra bị nhận diện bằng một mã ngẫu nhiên của trình duyệt. Mở tab mới hay đổi tên đều không vào lại được, nhưng cửa sổ ẩn danh hoặc trình duyệt khác thì server không nhận ra.
+- Người bị mời ra bị nhận diện bằng một mã ngẫu nhiên của trình duyệt. Mở tab mới hay đổi tên đều không vào lại được, nhưng cửa sổ ẩn danh hoặc trình duyệt khác thì server không nhận ra. Nếu người đó đã đăng nhập thì account cũng bị chặn khỏi phòng.
 - Mỗi người có một vote cho mỗi video trong hàng đợi. Nhiều vote phát trước, bằng nhau thì video thêm trước đứng trước.
 - Mỗi IP được tạo 5 phòng liên tiếp rồi 20 giây một phòng, và tra mã 20 lần liên tiếp rồi 2 giây một lần. Quá mức thì nhận HTTP 429.
 
@@ -31,6 +31,26 @@ Code chính nằm ở `backend/src/main/java/com/rapnha/call/CallService.java` v
 Trình duyệt gọi backend, backend gọi YouTube Data API v3, nên API key không bao giờ xuống trình duyệt. Chỉ người đang ngồi trong phòng mới tìm được, và kết quả được cache 1 giờ vì quota mặc định chỉ có 100 lượt tìm mỗi ngày. Dữ liệu của API chỉ nằm trong bộ nhớ, không ghi vào database.
 
 Để bật: tạo key ở Google Cloud Console (bật "YouTube Data API v3"), điền `YOUTUBE_API_KEY` trong `.env` rồi chạy lại backend. Không có key thì phần tìm tự ẩn.
+
+## Đăng nhập và lịch sử
+
+Đăng nhập là tuỳ chọn, khách vẫn vào phòng bằng tên như thường. Người đã đăng nhập có thêm trang "Phim đã xem", và là chủ của phòng mình tạo trên mọi trình duyệt.
+
+1. Spring Security OAuth2 Client chuyển người dùng sang Google và nhận kết quả ở `/login/oauth2/code/google`. Session chỉ tồn tại trong bước này.
+2. Backend tạo refresh token, gửi trong cookie `HttpOnly`, `SameSite=Strict` và chỉ lưu hash vào database. Mỗi refresh token dùng một lần rồi đổi token mới. Token cũ bị dùng lại sau 10 giây thì cả lần đăng nhập đó bị huỷ.
+3. Trình duyệt đổi refresh token lấy access token (JWT, 10 phút), chỉ giữ trong bộ nhớ và gửi qua header `Authorization`.
+
+Hai API dùng cookie (`/api/auth/refresh`, `/api/auth/logout`) cần CSRF token. Các API khác không đọc cookie nên không cần.
+
+App chỉ lưu mã người dùng Google, tên và link ảnh đại diện, không xin email. Lịch sử chỉ lưu video id; tên video được hỏi lại YouTube khi mở trang và cần `YOUTUBE_API_KEY`.
+
+Để bật:
+
+1. Vào Google Cloud Console, mở Google Auth Platform, điền tên app và chọn Audience là External. Khi app còn ở chế độ Testing, thêm email của từng người bạn vào Test users.
+2. Tạo Client loại Web application với Authorized redirect URI `http://localhost:4200/login/oauth2/code/google`.
+3. Điền `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `.env` rồi chạy lại backend. Mở app bằng `http://localhost:4200`, không dùng `127.0.0.1`, vì cookie đi theo tên miền.
+
+Code chính nằm ở `backend/src/main/java/com/rapnha/account/` và `frontend/src/app/account/`.
 
 ## Tuỳ chọn xem của từng người
 

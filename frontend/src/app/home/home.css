@@ -27,6 +27,55 @@ header {
   font-size: 0.8125rem;
 }
 
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.account img {
+  border-radius: 50%;
+}
+
+.account .name {
+  max-width: 12rem;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account a {
+  color: var(--marigold);
+}
+
+.account button,
+.login {
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 0.5rem;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.login {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-error {
+  margin-top: 1rem;
+  color: var(--marigold);
+  font-weight: 600;
+}
+
 main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 21rem;

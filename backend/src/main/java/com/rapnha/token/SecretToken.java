@@ -1,4 +1,4 @@
-package com.rapnha.room;
+package com.rapnha.token;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

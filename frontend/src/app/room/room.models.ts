@@ -50,6 +50,7 @@ export type ClientMessage =
       memberToken?: string;
       hostToken?: string;
       browserId: string;
+      accessToken?: string;
     }
   | { type: 'ping'; clientTime: number }
   | { type: 'play' | 'pause' | 'next' | 'ended'; seq: number }

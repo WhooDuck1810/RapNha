@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { Auth } from '../account/auth';
+import { FeatureService } from '../features';
 import { HealthService, HealthState } from '../health/health.service';
 import { RoomApi, apiErrorMessage } from '../room/room-api';
 import { RoomStorage } from '../room/room-storage';
@@ -24,6 +26,12 @@ export class Home {
   private readonly storage = inject(RoomStorage);
   private readonly router = inject(Router);
 
+  protected readonly auth = inject(Auth);
+  protected readonly features = inject(FeatureService).features;
+  protected readonly loginUrl = Auth.LOGIN_URL;
+  /** Server gắn ?dang-nhap=loi khi đăng nhập không thành công. */
+  readonly loginResult = input<string>(undefined, { alias: 'dang-nhap' });
+
   protected readonly health = toSignal(inject(HealthService).check(), {
     initialValue: 'checking' as HealthState,
   });
@@ -35,6 +43,10 @@ export class Home {
   protected readonly busy = signal(false);
   protected readonly openError = signal('');
   protected readonly codeError = signal('');
+
+  protected signOut(): void {
+    this.auth.signOut().catch(() => this.openError.set('Chưa đăng xuất được. Bạn thử lại nhé.'));
+  }
 
   protected openRoom(event: Event, videoUrl: string, name: string): void {
     event.preventDefault();

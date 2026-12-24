@@ -1,4 +1,5 @@
 import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Auth } from '../account/auth';
 import {
   CallAccess,
   ChatEntry,
@@ -28,6 +29,7 @@ const CALL_TOKEN_TIMEOUT_MS = 8_000;
 @Injectable()
 export class RoomSocket implements OnDestroy {
   private readonly storage = inject(RoomStorage);
+  private readonly auth = inject(Auth);
 
   readonly clock = new ServerClock();
 
@@ -112,15 +114,7 @@ export class RoomSocket implements OnDestroy {
     const socket = new WebSocket(`${protocol}//${location.host}/ws`);
     this.socket = socket;
 
-    socket.onopen = () =>
-      this.send({
-        type: 'join',
-        code: this.code,
-        nickname: this.nickname,
-        memberToken: this.storage.seat(this.code)?.memberToken,
-        hostToken: this.storage.hostToken(this.code),
-        browserId: this.storage.browserId(),
-      });
+    socket.onopen = () => void this.sendJoin(socket);
     socket.onmessage = (event) => this.receive(JSON.parse(event.data) as ServerMessage);
     socket.onclose = () => {
       clearTimeout(this.pingTimer);
@@ -128,6 +122,26 @@ export class RoomSocket implements OnDestroy {
         this.scheduleReconnect();
       }
     };
+  }
+
+  private async sendJoin(socket: WebSocket): Promise<void> {
+    if (this.retries > 0 && this.auth.session()) {
+      // Server có thể vừa khởi động lại và không còn nhận access token cũ
+      await this.auth.refresh();
+    }
+    const accessToken = await this.auth.accessToken();
+    if (socket !== this.socket) {
+      return;
+    }
+    this.send({
+      type: 'join',
+      code: this.code,
+      nickname: this.nickname,
+      memberToken: this.storage.seat(this.code)?.memberToken,
+      hostToken: this.storage.hostToken(this.code),
+      browserId: this.storage.browserId(),
+      accessToken,
+    });
   }
 
   private scheduleReconnect(): void {

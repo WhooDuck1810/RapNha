@@ -60,7 +60,7 @@
       maxlength="24"
       autocomplete="nickname"
       placeholder="Mọi người sẽ thấy tên này"
-      [value]="nickname()"
+      [value]="nickname() || auth.session()?.displayName?.slice(0, 24) || ''"
     />
     <app-device-select
       kind="audioinput"

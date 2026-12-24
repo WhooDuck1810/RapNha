@@ -1,11 +1,13 @@
 package com.rapnha.watch;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.rapnha.call.CallService;
+import com.rapnha.history.HistoryService;
 import com.rapnha.room.Room;
 import com.rapnha.room.RoomAccess;
 import com.rapnha.room.RoomService;
@@ -33,13 +35,16 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 
 	private final CallService callService;
 
+	private final HistoryService history;
+
 	private final Clock clock;
 
 	public LiveRoomRegistry(RoomService roomService, RoomStateStore stateStore, CallService callService,
-			Clock clock) {
+			HistoryService history, Clock clock) {
 		this.roomService = roomService;
 		this.stateStore = stateStore;
 		this.callService = callService;
+		this.history = history;
 		this.clock = clock;
 	}
 
@@ -52,8 +57,8 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 		long now = clock.millis();
 		RoomSnapshot state = stateStore.load(room.getId(), now)
 			.orElseGet(() -> RoomSnapshot.initial(room.getVideoId(), now));
-		LiveRoom liveRoom = new LiveRoom(room.getName(), room.getHostTokenHash(), state,
-				(memberId) -> callService.remove(room.getCode(), memberId), now);
+		LiveRoom liveRoom = new LiveRoom(room.getName(), room.getHostTokenHash(),
+				room.getOwnerAccountId(), state, (memberId) -> callService.remove(room.getCode(), memberId), now);
 		return new Entry(room, liveRoom);
 	}
 
@@ -78,12 +83,23 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 			entry.liveRoom().takeUnsavedState(now).ifPresent((state) -> {
 				try {
 					stateStore.save(entry.room().getId(), state, now);
+					saveHistory(entry, Instant.ofEpochMilli(now));
 				}
 				catch (RuntimeException ex) {
 					log.warn("Could not save state of room {}: {}", entry.room().getCode(), ex.getMessage());
 					entry.liveRoom().markUnsaved();
 				}
 			});
+		}
+	}
+
+	private void saveHistory(Entry entry, Instant now) {
+		Presence presence = entry.liveRoom().presence();
+		for (Presence.Person person : presence.people()) {
+			if (person.accountId() != null) {
+				history.record(person.accountId(), entry.room(), presence.videoId(), presence.nicknamesExcept(person),
+						now);
+			}
 		}
 	}
 

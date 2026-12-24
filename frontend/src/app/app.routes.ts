@@ -13,5 +13,9 @@ export const routes: Routes = [
     path: 'rieng-tu',
     loadComponent: () => import('./privacy/privacy').then((m) => m.Privacy),
   },
+  {
+    path: 'lich-su',
+    loadComponent: () => import('./history/history').then((m) => m.History),
+  },
   { path: '**', redirectTo: '' },
 ];

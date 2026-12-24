@@ -3,8 +3,10 @@ package com.rapnha.watch;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.rapnha.account.AccessTokens;
 import com.rapnha.call.CallService;
 import com.rapnha.ratelimit.ClientRateLimiter;
 import com.rapnha.ratelimit.ClientRateLimiter.Limit;
@@ -38,6 +40,8 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 
 	private final CallService callService;
 
+	private final AccessTokens accessTokens;
+
 	private final ClientRateLimiter rateLimiter;
 
 	private final JsonMapper jsonMapper;
@@ -46,10 +50,11 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 
 	private final Clock clock;
 
-	public WatchSocketHandler(LiveRoomRegistry registry, CallService callService, ClientRateLimiter rateLimiter,
-			JsonMapper jsonMapper, Validator validator, Clock clock) {
+	public WatchSocketHandler(LiveRoomRegistry registry, CallService callService, AccessTokens accessTokens,
+			ClientRateLimiter rateLimiter, JsonMapper jsonMapper, Validator validator, Clock clock) {
 		this.registry = registry;
 		this.callService = callService;
+		this.accessTokens = accessTokens;
 		this.rateLimiter = rateLimiter;
 		this.jsonMapper = jsonMapper;
 		this.validator = validator;
@@ -130,7 +135,8 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 		catch (RoomNotFoundException ex) {
 			throw WatchException.fatal("ROOM_NOT_FOUND", ex.getMessage());
 		}
-		connection.memberId = entry.liveRoom().join(join, connection, now);
+		UUID accountId = accessTokens.accountId(join.accessToken()).orElse(null);
+		connection.memberId = entry.liveRoom().join(join, accountId, connection, now);
 		connection.roomCode = entry.room().getCode();
 		connection.room = entry.liveRoom();
 	}
