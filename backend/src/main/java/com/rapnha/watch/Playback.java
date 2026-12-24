@@ -8,8 +8,8 @@ package com.rapnha.watch;
  */
 public record Playback(String videoId, long seq, double position, boolean playing, long updatedAt) {
 
-	public static Playback paused(String videoId, long seq, long now) {
-		return new Playback(videoId, seq, 0, false, now);
+	public static Playback paused(String videoId, long seq, double position, long now) {
+		return new Playback(videoId, seq, position, false, now);
 	}
 
 	public double positionAt(long now) {
@@ -28,8 +28,8 @@ public record Playback(String videoId, long seq, double position, boolean playin
 		return new Playback(videoId, seq, newPosition, playing, now);
 	}
 
-	public Playback nextVideo(String newVideoId, long now) {
-		return new Playback(newVideoId, seq + 1, 0, true, now);
+	public Playback nextVideo(String newVideoId, double start, long now) {
+		return new Playback(newVideoId, seq + 1, start, true, now);
 	}
 
 }

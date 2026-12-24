@@ -26,6 +26,15 @@ Code chính nằm ở `backend/src/main/java/com/rapnha/watch/LiveRoom.java` và
 
 Code chính nằm ở `backend/src/main/java/com/rapnha/call/CallService.java` và `frontend/src/app/room/call/call.ts`.
 
+### Chế độ "Chỉ xem"
+
+Dành cho người gọi bằng Messenger hoặc app khác: chọn "Chỉ xem" khi mở phòng, hoặc chủ phòng bật/tắt trong phần cài đặt cạnh nút mic. Khi đó app không tải thư viện LiveKit, không xin token và không mở kết nối cuộc gọi nào; phim vẫn đồng bộ, chat và reaction vẫn dùng được. Đang gọi mà bật "Chỉ xem" thì mọi người rời cuộc gọi ngay.
+
+## Đổi clip và clip không phát được
+
+- Trong tab Hàng đợi, dán link rồi bấm "Phát ngay" hoặc "Thêm". Nhận link `watch`, `youtu.be`, Shorts, live; link kèm playlist thì lấy đúng clip đó, link kèm thời điểm (`t=90`, `t=1m30s`) thì phát từ đó.
+- YouTube không cho phát (tắt nhúng, đã xoá, riêng tư, giới hạn tuổi, chặn theo nước) thì app báo rõ, kèm nút "Chọn clip khác" và "Mở trên YouTube". Chỉ một người bị chặn thì người kia vẫn xem tiếp và được báo là ai không xem được. Cả phòng đều bị chặn thì sau vài giây tự sang clip tiếp theo trong hàng đợi.
+
 ## Tìm YouTube trong app
 
 Trình duyệt gọi backend, backend gọi YouTube Data API v3, nên API key không bao giờ xuống trình duyệt. Chỉ người đang ngồi trong phòng mới tìm được, và kết quả được cache 1 giờ vì quota mặc định chỉ có 100 lượt tìm mỗi ngày. Dữ liệu của API chỉ nằm trong bộ nhớ, không ghi vào database.

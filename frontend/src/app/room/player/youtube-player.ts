@@ -12,6 +12,9 @@ const STATES: Record<number, PlayerState> = {
   5: 'cued',
 };
 
+/** Mã lỗi của riêng video: id sai, đã xoá hoặc riêng tư, không cho nhúng. */
+const UNPLAYABLE = new Set([2, 100, 101, 150]);
+
 type TitledPlayer = { getVideoData?: () => { title?: string } };
 
 /** Player chính thức của YouTube, chạy trong iframe. */
@@ -116,7 +119,9 @@ export class YouTubePlayer implements VideoPlayer {
         onReady: () => this.destroyed || this.events.ready(),
         onStateChange: (event) =>
           this.destroyed || this.events.stateChanged(STATES[event.data] ?? 'cued'),
-        onError: (event) => this.destroyed || this.events.failed(playerErrorMessage(event.data)),
+        onError: (event) =>
+          this.destroyed ||
+          this.events.failed(playerErrorMessage(event.data), UNPLAYABLE.has(event.data)),
       },
     });
   }

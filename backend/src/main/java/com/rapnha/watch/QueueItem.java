@@ -3,8 +3,15 @@ package com.rapnha.watch;
 import java.util.HashSet;
 import java.util.Set;
 
-/** @param voters id của những thành viên đã vote cho video này, mỗi người một phiếu */
-public record QueueItem(String id, String videoId, String addedBy, Set<String> voters) {
+/**
+ * @param startSeconds thời điểm bắt đầu ghi trong link; null với những video được lưu từ trước khi có trường này
+ * @param voters id của những thành viên đã vote cho video này, mỗi người một phiếu
+ */
+public record QueueItem(String id, String videoId, Integer startSeconds, String addedBy, Set<String> voters) {
+
+	double start() {
+		return startSeconds == null ? 0 : startSeconds;
+	}
 
 	QueueItem withVote(String memberId, boolean up) {
 		Set<String> next = new HashSet<>(voters);
@@ -14,7 +21,7 @@ public record QueueItem(String id, String videoId, String addedBy, Set<String> v
 		else {
 			next.remove(memberId);
 		}
-		return new QueueItem(id, videoId, addedBy, Set.copyOf(next));
+		return new QueueItem(id, videoId, startSeconds, addedBy, Set.copyOf(next));
 	}
 
 }

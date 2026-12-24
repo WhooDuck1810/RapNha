@@ -37,6 +37,9 @@ class RoomState {
 
 	private boolean locked;
 
+	@Column(name = "watch_only")
+	private boolean watchOnly;
+
 	@Column(name = "saved_at")
 	private Instant savedAt;
 
@@ -69,6 +72,7 @@ class RoomState {
 		this.updatedAt = Instant.ofEpochMilli(playback.updatedAt());
 		this.ended = snapshot.ended();
 		this.locked = snapshot.locked();
+		this.watchOnly = snapshot.watchOnly();
 		this.savedAt = Instant.ofEpochMilli(now);
 		this.queue = snapshot.queue();
 		this.members = snapshot.members();
@@ -78,7 +82,7 @@ class RoomState {
 
 	RoomSnapshot toSnapshot() {
 		Playback playback = new Playback(videoId, seq, position, playing, updatedAt.toEpochMilli());
-		return new RoomSnapshot(playback, ended, locked, queue, members, chat, bans);
+		return new RoomSnapshot(playback, ended, locked, watchOnly, queue, members, chat, bans);
 	}
 
 	Instant getSavedAt() {

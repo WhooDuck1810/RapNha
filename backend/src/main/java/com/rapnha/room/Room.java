@@ -27,12 +27,19 @@ public class Room {
 	@Column(name = "video_id", nullable = false, length = 11)
 	private String videoId;
 
+	@Column(name = "video_start_seconds", nullable = false)
+	private int videoStartSeconds;
+
 	@Column(name = "host_token_hash", nullable = false, length = 64)
 	private String hostTokenHash;
 
 	/** Người tạo phòng nếu lúc đó đã đăng nhập; người này luôn được làm chủ phòng. */
 	@Column(name = "owner_account_id")
 	private UUID ownerAccountId;
+
+	/** Phòng được mở ở chế độ chỉ xem; trong phòng vẫn đổi lại được. */
+	@Column(name = "watch_only", nullable = false)
+	private boolean watchOnly;
 
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
@@ -41,13 +48,15 @@ public class Room {
 		// JPA cần constructor rỗng
 	}
 
-	public Room(String code, String name, String videoId, String hostTokenHash, UUID ownerAccountId,
-			Instant createdAt) {
+	public Room(String code, String name, YouTubeLink video, String hostTokenHash, UUID ownerAccountId,
+			boolean watchOnly, Instant createdAt) {
 		this.code = code;
 		this.name = name;
-		this.videoId = videoId;
+		this.videoId = video.videoId();
+		this.videoStartSeconds = video.startSeconds();
 		this.hostTokenHash = hostTokenHash;
 		this.ownerAccountId = ownerAccountId;
+		this.watchOnly = watchOnly;
 		this.createdAt = createdAt;
 	}
 
@@ -67,8 +76,16 @@ public class Room {
 		return videoId;
 	}
 
+	public int getVideoStartSeconds() {
+		return videoStartSeconds;
+	}
+
 	public UUID getOwnerAccountId() {
 		return ownerAccountId;
+	}
+
+	public boolean isWatchOnly() {
+		return watchOnly;
 	}
 
 	public String getHostTokenHash() {

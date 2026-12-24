@@ -46,6 +46,7 @@ export class Call implements OnDestroy {
 
   private liveKit?: LiveKit;
   private room?: Room;
+  private readonly audioElements = new Set<HTMLMediaElement>();
 
   constructor() {
     effect(() => {
@@ -62,6 +63,12 @@ export class Call implements OnDestroy {
     });
 
     effect(() => {
+      if (this.socket.watchOnly()) {
+        untracked(() => this.leave());
+      }
+    });
+
+    effect(() => {
       this.viewing.lowPower();
       untracked(() => void this.applyLowPower());
     });
@@ -73,7 +80,7 @@ export class Call implements OnDestroy {
 
   /** Vào cuộc gọi, rồi bật mic/camera theo lựa chọn trong MediaSettings. */
   async join(): Promise<void> {
-    if (this.state() !== 'idle') {
+    if (this.state() !== 'idle' || this.socket.watchOnly()) {
       return;
     }
     this.state.set('connecting');
@@ -84,7 +91,7 @@ export class Call implements OnDestroy {
         import('livekit-client'),
         this.socket.requestCallToken(),
       ]);
-      if (this.socket.status() === 'closed') {
+      if (this.socket.status() === 'closed' || this.socket.watchOnly()) {
         this.state.set('idle');
         return;
       }
@@ -96,7 +103,7 @@ export class Call implements OnDestroy {
       if (this.room === room) {
         this.leave();
         this.error.set(
-          'Không vào được cuộc gọi. Bạn vẫn xem và chat bình thường, thử lại sau nhé.',
+          'Không kết nối được cuộc gọi. Có thể mạng này chặn cuộc gọi, hoặc IP của bạn chưa được cho phép. Phim và chat vẫn chạy bình thường.',
         );
       }
       return;
@@ -116,6 +123,8 @@ export class Call implements OnDestroy {
     const room = this.room;
     this.room = undefined;
     void room?.disconnect();
+    this.audioElements.forEach((element) => element.remove());
+    this.audioElements.clear();
     this.state.set('idle');
     this.needsAudioClick.set(false);
     this.videos.set(new Map());
@@ -326,6 +335,7 @@ export class Call implements OnDestroy {
       element.muted = !this.speakerOn();
       element.hidden = true;
       document.body.append(element);
+      this.audioElements.add(element);
     }
   }
 

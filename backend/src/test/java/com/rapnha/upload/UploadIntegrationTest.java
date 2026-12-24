@@ -84,7 +84,7 @@ class UploadIntegrationTest {
 
 	@BeforeEach
 	void openRoom() {
-		var created = rooms.create(new CreateRoomRequest("https://youtu.be/M7lc1UVf-VE", null), null);
+		var created = rooms.create(new CreateRoomRequest("https://youtu.be/M7lc1UVf-VE", null, null), null);
 		room = registry.open(created.code()).liveRoom();
 		uploads = "/api/rooms/" + created.code() + "/uploads";
 		host = new Guest("Chủ", created.hostToken());

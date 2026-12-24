@@ -41,6 +41,10 @@ export class SidePanel {
   protected readonly searchError = signal('');
   private readonly titles = signal<Record<string, string>>({});
 
+  /** Đang gõ link chứ không phải từ khoá, nên hiện nút "Phát ngay". */
+  protected readonly typedLink = signal(false);
+
+  private readonly linkInput = viewChild<ElementRef<HTMLInputElement>>('urlInput');
   private readonly messages = viewChild<ElementRef<HTMLElement>>('messages');
 
   constructor() {
@@ -80,8 +84,40 @@ export class SidePanel {
     if (!this.features().youTubeSearch || LOOKS_LIKE_A_LINK.test(text)) {
       this.room.send({ type: 'queueAdd', url: text });
       input.value = '';
+      this.typedLink.set(false);
     } else {
       this.search(text);
+    }
+  }
+
+  /** Mở ô dán link, dùng khi clip hiện tại không phát được. */
+  pickVideo(): void {
+    this.tab.set('queue');
+    this.showUploads.set(false);
+    this.closeResults();
+    // Ô nhập chỉ xuất hiện sau khi đổi tab
+    setTimeout(() => this.linkInput()?.nativeElement.focus());
+  }
+
+  protected onType(text: string): void {
+    this.typedLink.set(LOOKS_LIKE_A_LINK.test(text.trim()));
+  }
+
+  protected playNow(input: HTMLInputElement): void {
+    this.sendPlayNow(input.value.trim());
+    input.value = '';
+    this.typedLink.set(false);
+  }
+
+  protected play(video: YouTubeVideo): void {
+    this.sendPlayNow(watchUrl(video.videoId));
+    this.closeResults();
+  }
+
+  private sendPlayNow(url: string): void {
+    const playback = this.room.playback();
+    if (url && playback) {
+      this.room.send({ type: 'playNow', seq: playback.seq, url });
     }
   }
 

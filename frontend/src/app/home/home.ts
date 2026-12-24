@@ -48,13 +48,16 @@ export class Home {
     this.auth.signOut().catch(() => this.openError.set('Chưa đăng xuất được. Bạn thử lại nhé.'));
   }
 
-  protected openRoom(event: Event, videoUrl: string, name: string): void {
+  protected openRoom(event: Event, videoUrl: string, name: string, watchOnly: boolean): void {
     event.preventDefault();
     this.busy.set(true);
     this.openError.set('');
-    this.api.create(videoUrl.trim(), name.trim()).subscribe({
+    this.api.create(videoUrl.trim(), name.trim(), watchOnly).subscribe({
       next: (room) => {
-        this.storage.saveHostToken(room.code, room.hostToken);
+        // Chế độ riêng tư nhận ra chủ phòng qua tài khoản, nên không cần để lại token trong trình duyệt
+        if (!this.features().privateMode) {
+          this.storage.saveHostToken(room.code, room.hostToken);
+        }
         void this.router.navigate(['/rap', room.code]);
       },
       error: (error: HttpErrorResponse) => {

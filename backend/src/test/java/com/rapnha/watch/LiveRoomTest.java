@@ -23,7 +23,7 @@ class LiveRoomTest {
 	private final List<String> seatsLost = new ArrayList<>();
 
 	private final LiveRoom room = new LiveRoom("Rạp nhà", SecretToken.hash(hostToken), OWNER,
-			RoomSnapshot.initial(VIDEO, 0),
+			RoomSnapshot.initial(VIDEO, 0, false, 0),
 			seatsLost::add, 0);
 
 	@Test
@@ -97,6 +97,64 @@ class LiveRoomTest {
 	}
 
 	@Test
+	void theHostCanTurnTheCallOffAndOn() {
+		TestClient host = join("Chủ", null, hostToken, 0);
+		TestClient guest = join("Khách", 0);
+		assertWatchError("HOST_ONLY", () -> room.handle(guest.id, new ClientMessage.SetWatchOnly(true), 0));
+		assertThat(room.callerIds()).containsExactlyInAnyOrder(host.id, guest.id);
+
+		room.handle(host.id, new ClientMessage.SetWatchOnly(true), 1_000);
+		assertThat(guest.last(ServerMessage.WatchOnlyChanged.class).watchOnly()).isTrue();
+		assertWatchError("WATCH_ONLY", () -> room.requireCaller(guest.id));
+		assertThat(room.callerIds()).isEmpty();
+		// Còn dọn cuộc gọi một lát, sau đó không hỏi LiveKit nữa
+		assertThat(room.mayHaveCall(60_000)).isTrue();
+		assertThat(room.mayHaveCall(200_000)).isFalse();
+		assertThat(restart(2_000).isWatchOnly()).isTrue();
+
+		room.handle(host.id, new ClientMessage.SetWatchOnly(false), 300_000);
+		assertThat(room.requireCaller(guest.id).nickname()).isEqualTo("Khách");
+		assertThat(room.mayHaveCall(300_000)).isTrue();
+	}
+
+	@Test
+	void changesTheVideoRightAwayAndStartsWhereTheLinkSays() {
+		TestClient an = join("An", 0);
+		room.handle(an.id, new ClientMessage.QueueAdd("https://youtu.be/aqz-KE-bpKQ?t=30"), 0);
+		room.handle(an.id, new ClientMessage.PlayNow(1, "https://youtu.be/dQw4w9WgXcQ?t=90"), 1_000);
+		assertThat(an.last(ServerMessage.PlaybackChanged.class).playback())
+			.isEqualTo(new Playback("dQw4w9WgXcQ", 2, 90, true, 1_000));
+		assertThat(queueIds(an)).hasSize(1);
+		room.handle(an.id, new ClientMessage.Next(2), 2_000);
+		assertThat(an.last(ServerMessage.PlaybackChanged.class).playback().position()).isEqualTo(30);
+	}
+
+	@Test
+	void aVideoNobodyCanWatchDoesNotBlockTheQueue() {
+		TestClient an = join("An", 0);
+		TestClient binh = join("Bình", 0);
+		room.handle(an.id, new ClientMessage.QueueAdd("https://youtu.be/aqz-KE-bpKQ"), 0);
+		room.handle(an.id, new ClientMessage.VideoFailed(1), 1_000);
+		assertThat(binh.last(ServerMessage.VideoFailures.class).memberIds()).containsExactly(an.id);
+		// Bình vẫn xem được nên không ai bị đổi video
+		room.skipUnplayableVideo(60_000);
+		assertThat(room.uses(VIDEO)).isTrue();
+
+		room.handle(binh.id, new ClientMessage.VideoFailed(1), 60_000);
+		room.skipUnplayableVideo(61_000);
+		assertThat(room.uses(VIDEO)).isTrue();
+		room.skipUnplayableVideo(66_000);
+		assertThat(an.last(ServerMessage.PlaybackChanged.class).playback().videoId()).isEqualTo("aqz-KE-bpKQ");
+
+		// Hàng đợi trống: video vừa thêm được phát luôn. Báo lỗi cho video cũ thì bỏ qua.
+		room.handle(an.id, new ClientMessage.VideoFailed(1), 67_000);
+		room.handle(an.id, new ClientMessage.VideoFailed(2), 67_000);
+		room.handle(binh.id, new ClientMessage.VideoFailed(2), 67_000);
+		room.handle(an.id, new ClientMessage.QueueAdd("https://youtu.be/dQw4w9WgXcQ"), 68_000);
+		assertThat(an.last(ServerMessage.PlaybackChanged.class).playback().videoId()).isEqualTo("dQw4w9WgXcQ");
+	}
+
+	@Test
 	void lockBlocksGuestsButNotHost() {
 		TestClient host = join("Chủ", null, hostToken, 0);
 		TestClient guest = join("Khách", 0);
@@ -119,7 +177,7 @@ class LiveRoomTest {
 
 		assertThat(guest.closed).isTrue();
 		assertThat(seatsLost).containsExactly(guest.id);
-		assertWatchError("KICKED", () -> room.requireMember(guest.id));
+		assertWatchError("KICKED", () -> room.requireCaller(guest.id));
 		assertThat(guest.last(ServerMessage.Error.class).code()).isEqualTo("KICKED");
 		assertWatchError("KICKED", () -> join("Khách", guest.welcome().memberToken(), null, 0));
 	}
@@ -170,7 +228,7 @@ class LiveRoomTest {
 
 		// An không quay lại thì ghế được trả sau thời gian giữ ghế
 		restarted.releaseExpiredSeats(1_000 + LiveRoom.SEAT_HOLD_MILLIS);
-		assertThat(restarted.memberIds()).containsExactly(binh.id).doesNotContain(an.id);
+		assertThat(restarted.callerIds()).containsExactly(binh.id).doesNotContain(an.id);
 	}
 
 	@Test

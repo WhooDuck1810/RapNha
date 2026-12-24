@@ -20,12 +20,15 @@ import jakarta.validation.constraints.Size;
 		@JsonSubTypes.Type(value = ClientMessage.Next.class, name = "next"),
 		@JsonSubTypes.Type(value = ClientMessage.Ended.class, name = "ended"),
 		@JsonSubTypes.Type(value = ClientMessage.QueueAdd.class, name = "queueAdd"),
+		@JsonSubTypes.Type(value = ClientMessage.PlayNow.class, name = "playNow"),
+		@JsonSubTypes.Type(value = ClientMessage.VideoFailed.class, name = "videoFailed"),
 		@JsonSubTypes.Type(value = ClientMessage.QueueAddUpload.class, name = "queueAddUpload"),
 		@JsonSubTypes.Type(value = ClientMessage.QueueRemove.class, name = "queueRemove"),
 		@JsonSubTypes.Type(value = ClientMessage.Vote.class, name = "vote"),
 		@JsonSubTypes.Type(value = ClientMessage.Chat.class, name = "chat"),
 		@JsonSubTypes.Type(value = ClientMessage.Reaction.class, name = "reaction"),
 		@JsonSubTypes.Type(value = ClientMessage.SetLock.class, name = "setLock"),
+		@JsonSubTypes.Type(value = ClientMessage.SetWatchOnly.class, name = "setWatchOnly"),
 		@JsonSubTypes.Type(value = ClientMessage.Kick.class, name = "kick"),
 		@JsonSubTypes.Type(value = ClientMessage.Leave.class, name = "leave"),
 		@JsonSubTypes.Type(value = ClientMessage.CallToken.class, name = "callToken") })
@@ -60,6 +63,15 @@ public sealed interface ClientMessage {
 			message = "Link quá dài.") String url) implements ClientMessage {
 	}
 
+	/** Đổi ngay sang video này, hàng đợi giữ nguyên. */
+	record PlayNow(long seq, @NotBlank(message = "Bạn chưa dán link YouTube.") @Size(max = 500,
+			message = "Link quá dài.") String url) implements ClientMessage {
+	}
+
+	/** YouTube báo máy này không phát được video hiện tại. */
+	record VideoFailed(long seq) implements ClientMessage {
+	}
+
 	record QueueAddUpload(@NotNull UUID uploadId) implements ClientMessage {
 	}
 
@@ -77,6 +89,10 @@ public sealed interface ClientMessage {
 	}
 
 	record SetLock(boolean locked) implements ClientMessage {
+	}
+
+	/** Bật thì phòng không còn cuộc gọi, dành cho người gọi bằng app khác. */
+	record SetWatchOnly(boolean watchOnly) implements ClientMessage {
 	}
 
 	record Kick(@NotBlank @Size(max = 40) String memberId) implements ClientMessage {

@@ -36,7 +36,7 @@
       <h1 id="open-title">Tối nay xem gì?</h1>
       <p class="lead">Dán link YouTube, gửi mã vé cho bạn bè rồi cùng xem một lúc.</p>
 
-      <form class="open-form" (submit)="openRoom($event, url.value, name.value)">
+      <form class="open-form" (submit)="openRoom($event, url.value, name.value, watchOnly.checked)">
         <label for="video-url">Link YouTube</label>
         <input
           #url
@@ -53,6 +53,10 @@
           <input #name id="room-name" type="text" maxlength="80" autocomplete="off" />
           <button type="submit" [disabled]="busy()">Mở rạp</button>
         </div>
+        <label class="check">
+          <input #watchOnly type="checkbox" />
+          Chỉ xem, cả phòng gọi bằng Messenger hoặc app khác
+        </label>
         @if (openError()) {
           <p class="error" role="alert">{{ openError() }}</p>
         }

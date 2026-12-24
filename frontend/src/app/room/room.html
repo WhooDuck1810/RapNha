@@ -21,11 +21,11 @@
     </header>
 
     <main class="stage">
-      <app-player />
+      <app-player (pickVideo)="sidePanel.pickVideo()" />
       <app-seats />
     </main>
     <aside>
-      <app-side-panel />
+      <app-side-panel #sidePanel />
       <app-call-panel (left)="leave()" />
     </aside>
   </div>
@@ -49,6 +49,7 @@
           [roomName]="found.name"
           [seat]="seat"
           [nickname]="nickname"
+          [watchOnly]="found.watchOnly"
           (entered)="join($event)"
         />
       } @else {

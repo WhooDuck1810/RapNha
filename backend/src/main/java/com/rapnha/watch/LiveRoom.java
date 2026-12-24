@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import com.rapnha.token.SecretToken;
 import com.rapnha.room.InvalidVideoLinkException;
+import com.rapnha.room.YouTubeLink;
 import com.rapnha.room.YouTubeLinkParser;
 import com.rapnha.upload.UploadedVideoId;
 
@@ -38,6 +39,12 @@ public class LiveRoom {
 	/** Khi có người trong phòng, lưu lại định kỳ để biết backend còn sống tới lúc nào. */
 	static final long SAVE_INTERVAL_MILLIS = 10_000;
 
+	/** Cả phòng không xem được thì chờ một lát cho mọi người đọc thông báo, rồi sang video tiếp theo. */
+	static final long SKIP_UNPLAYABLE_MILLIS = 6_000;
+
+	/** Sau khi chuyển sang chỉ xem, tiếp tục đưa người ra khỏi cuộc gọi trong bao lâu. */
+	static final long CALL_END_MILLIS = 2 * 60_000;
+
 	private final String name;
 
 	private final String hostTokenHash;
@@ -61,7 +68,17 @@ public class LiveRoom {
 	/** Video hiện tại đã hết và hàng đợi trống, chờ có video mới. */
 	private boolean ended;
 
+	/** Những người đang có mặt mà YouTube không cho phát video hiện tại. */
+	private final Set<String> videoFailures = new HashSet<>();
+
+	private long lastFailureAt;
+
 	private boolean locked;
+
+	/** Phòng không có cuộc gọi trong app. */
+	private boolean watchOnly;
+
+	private long watchOnlySince;
 
 	private long emptySince;
 
@@ -79,6 +96,8 @@ public class LiveRoom {
 		this.playback = saved.playback();
 		this.ended = saved.ended();
 		this.locked = saved.locked();
+		this.watchOnly = saved.watchOnly();
+		this.watchOnlySince = now;
 		this.queue.addAll(saved.queue());
 		this.chat.addAll(saved.chat());
 		this.bans.addAll(saved.bans());
@@ -126,7 +145,10 @@ public class LiveRoom {
 		}
 
 		connection.send(new ServerMessage.Welcome(member.id, token, name, now, playback, memberViews(),
-				playOrder(), locked, List.copyOf(chat)));
+				playOrder(), locked, watchOnly, List.copyOf(chat)));
+		if (!videoFailures.isEmpty()) {
+			connection.send(new ServerMessage.VideoFailures(playback.seq(), Set.copyOf(videoFailures)));
+		}
 		broadcastMembers();
 		return member.id;
 	}
@@ -153,8 +175,11 @@ public class LiveRoom {
 		return SEATS.stream().filter((seat) -> members.stream().noneMatch((m) -> m.seat.equals(seat))).findFirst();
 	}
 
-	/** Thành viên đang giữ ghế; báo lỗi nếu người này đã bị mời ra. */
-	public synchronized MemberView requireMember(String memberId) {
+	/** Thành viên được vào cuộc gọi; báo lỗi nếu người này đã bị mời ra hoặc phòng chỉ để xem. */
+	public synchronized MemberView requireCaller(String memberId) {
+		if (watchOnly) {
+			throw WatchException.of("WATCH_ONLY", "Phòng đang ở chế độ chỉ xem.");
+		}
 		Member member = findById(memberId);
 		if (member == null) {
 			throw kicked();
@@ -184,8 +209,18 @@ public class LiveRoom {
 		return playback.videoId().equals(videoId) || queue.stream().anyMatch((item) -> item.videoId().equals(videoId));
 	}
 
-	public synchronized Set<String> memberIds() {
-		return members.stream().map((m) -> m.id).collect(Collectors.toSet());
+	public synchronized boolean isWatchOnly() {
+		return watchOnly;
+	}
+
+	/** Phòng chỉ xem thì không cần hỏi LiveKit nữa, trừ lúc vừa chuyển vì token cũ còn dùng được một lát. */
+	public synchronized boolean mayHaveCall(long now) {
+		return !watchOnly || now - watchOnlySince < CALL_END_MILLIS;
+	}
+
+	/** Những người được ở trong cuộc gọi. */
+	public synchronized Set<String> callerIds() {
+		return watchOnly ? Set.of() : members.stream().map((m) -> m.id).collect(Collectors.toSet());
 	}
 
 	/** Những người đang có mặt và video đang xem, để ghi lịch sử cho người đã đăng nhập. */
@@ -208,7 +243,7 @@ public class LiveRoom {
 		}
 		changedSinceSave = false;
 		lastSavedAt = now;
-		return Optional.of(new RoomSnapshot(playback, ended, locked, List.copyOf(queue),
+		return Optional.of(new RoomSnapshot(playback, ended, locked, watchOnly, List.copyOf(queue),
 				members.stream().map(Member::toSaved).toList(), List.copyOf(chat), Set.copyOf(bans)));
 	}
 
@@ -240,9 +275,18 @@ public class LiveRoom {
 				playNext(now);
 			});
 			case ClientMessage.Ended m -> control(member, m.seq(), () -> onEnded(now));
-			case ClientMessage.QueueAdd m -> addToQueue(member, parseLink(m.url()), now);
+			case ClientMessage.PlayNow m -> {
+				YouTubeLink link = parseLink(m.url());
+				control(member, m.seq(),
+						() -> changeVideo(playback.nextVideo(link.videoId(), link.startSeconds(), now)));
+			}
+			case ClientMessage.VideoFailed m -> onVideoFailed(member, m.seq(), now);
+			case ClientMessage.QueueAdd m -> {
+				YouTubeLink link = parseLink(m.url());
+				addToQueue(member, link.videoId(), link.startSeconds(), now);
+			}
 			// WatchSocketHandler đã kiểm tra video này thuộc về phòng và xem được
-			case ClientMessage.QueueAddUpload m -> addToQueue(member, UploadedVideoId.of(m.uploadId()), now);
+			case ClientMessage.QueueAddUpload m -> addToQueue(member, UploadedVideoId.of(m.uploadId()), 0, now);
 			case ClientMessage.QueueRemove m -> removeFromQueue(m.id());
 			case ClientMessage.Vote m -> vote(member, m.id(), m.up());
 			case ClientMessage.Chat m -> postChat(member, m.text(), now);
@@ -252,6 +296,10 @@ public class LiveRoom {
 				locked = m.locked();
 				changedSinceSave = true;
 				broadcast(new ServerMessage.LockChanged(locked));
+			}
+			case ClientMessage.SetWatchOnly m -> {
+				requireHost(member);
+				setWatchOnly(m.watchOnly(), now);
 			}
 			case ClientMessage.Kick m -> kick(member, m.memberId(), now);
 			case ClientMessage.Leave m -> {
@@ -282,10 +330,34 @@ public class LiveRoom {
 		broadcast(new ServerMessage.PlaybackChanged(playback));
 	}
 
+	private void changeVideo(Playback next) {
+		videoFailures.clear();
+		updatePlayback(next);
+	}
+
+	private void onVideoFailed(Member member, long seq, long now) {
+		if (seq == playback.seq() && videoFailures.add(member.id)) {
+			lastFailureAt = now;
+			broadcast(new ServerMessage.VideoFailures(seq, Set.copyOf(videoFailures)));
+		}
+	}
+
+	private boolean nobodyCanWatch() {
+		List<Member> present = members.stream().filter(Member::isConnected).toList();
+		return !present.isEmpty() && present.stream().allMatch((m) -> videoFailures.contains(m.id));
+	}
+
+	/** Một video không phát được không làm kẹt cả hàng đợi. */
+	public synchronized void skipUnplayableVideo(long now) {
+		if (!queue.isEmpty() && nobodyCanWatch() && now - lastFailureAt >= SKIP_UNPLAYABLE_MILLIS) {
+			playNext(now);
+		}
+	}
+
 	private void playNext(long now) {
 		QueueItem item = playOrder().getFirst();
 		queue.remove(item);
-		updatePlayback(playback.nextVideo(item.videoId(), now));
+		changeVideo(playback.nextVideo(item.videoId(), item.start(), now));
 		broadcastQueue();
 	}
 
@@ -303,21 +375,21 @@ public class LiveRoom {
 		}
 	}
 
-	private static String parseLink(String url) {
+	private static YouTubeLink parseLink(String url) {
 		try {
-			return YouTubeLinkParser.parseVideoId(url).orElseThrow(InvalidVideoLinkException::new);
+			return YouTubeLinkParser.parse(url).orElseThrow(InvalidVideoLinkException::new);
 		}
 		catch (InvalidVideoLinkException ex) {
 			throw WatchException.of("INVALID_LINK", ex.getMessage());
 		}
 	}
 
-	private void addToQueue(Member member, String videoId, long now) {
+	private void addToQueue(Member member, String videoId, int startSeconds, long now) {
 		if (queue.size() >= MAX_QUEUE) {
 			throw WatchException.of("QUEUE_FULL", "Hàng đợi tối đa " + MAX_QUEUE + " video.");
 		}
-		queue.add(new QueueItem(randomId(), videoId, member.nickname, Set.of()));
-		if (ended) {
+		queue.add(new QueueItem(randomId(), videoId, startSeconds, member.nickname, Set.of()));
+		if (ended || nobodyCanWatch()) {
 			playNext(now);
 		}
 		else {
@@ -360,6 +432,16 @@ public class LiveRoom {
 		broadcast(new ServerMessage.ReactionSent(member.id, emoji));
 	}
 
+	private void setWatchOnly(boolean next, long now) {
+		if (next && !watchOnly) {
+			watchOnlySince = now;
+		}
+		watchOnly = next;
+		changedSinceSave = true;
+		// Trình duyệt tự rời cuộc gọi khi nhận message này; LiveRoomRegistry đưa ra những ai còn sót
+		broadcast(new ServerMessage.WatchOnlyChanged(watchOnly));
+	}
+
 	private void kick(Member host, String targetId, long now) {
 		requireHost(host);
 		Member target = findById(targetId);
@@ -383,6 +465,7 @@ public class LiveRoom {
 
 	private void removeMember(Member member, long now) {
 		members.remove(member);
+		videoFailures.remove(member.id);
 		onSeatLost.accept(member.id);
 		if (queue.stream().anyMatch((item) -> item.voters().contains(member.id))) {
 			// Vào lại sẽ có id mới, nên bỏ phiếu cũ để không ai vote được hai lần

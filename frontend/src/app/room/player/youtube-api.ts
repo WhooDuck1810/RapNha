@@ -21,10 +21,10 @@ export function playerErrorMessage(code: number): string {
   switch (code) {
     case 101:
     case 150:
-      // YouTube dùng chung mã này cho video tắt nhúng và video không tồn tại.
-      return 'Video này không phát được ngoài YouTube: chủ video đã tắt nhúng, hoặc video không còn. Bạn chọn video khác nhé.';
+      // YouTube dùng chung mã này cho nhiều lý do và không cho biết là lý do nào.
+      return 'YouTube không cho phát clip này ở đây: chủ clip tắt nhúng, clip giới hạn độ tuổi, bị chặn ở nước bạn, hoặc không còn nữa.';
     case 100:
-      return 'Video này đã bị xoá hoặc đang ở chế độ riêng tư.';
+      return 'Clip này đã bị xoá hoặc đang ở chế độ riêng tư.';
     case 153:
       return 'YouTube không nhận ra trang này nên từ chối phát. Kiểm tra trình duyệt có chặn Referer không.';
     default:

@@ -14,8 +14,11 @@ export interface PlayerEvents {
   stateChanged(state: PlayerState): void;
   /** Người dùng bấm vào hình. YouTube tự xử lý cú bấm nên chỉ báo qua stateChanged. */
   clicked(): void;
-  /** Message hiện thẳng cho người dùng. */
-  failed(message: string): void;
+  /**
+   * @param message hiện thẳng cho người dùng
+   * @param unplayable chính video này không phát được, khác với lỗi mạng hay lỗi của trang
+   */
+  failed(message: string, unplayable?: boolean): void;
 }
 
 /**

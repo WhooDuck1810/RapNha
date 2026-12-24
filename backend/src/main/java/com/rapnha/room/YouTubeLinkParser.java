@@ -6,10 +6,16 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Lấy video id từ link YouTube. Trả về rỗng nếu link không hợp lệ. */
+/** Lấy video id và thời điểm bắt đầu từ link YouTube. Trả về rỗng nếu link không hợp lệ. */
 public final class YouTubeLinkParser {
+
+	/** Dạng 90, 90s hoặc 1h2m3s. */
+	private static final Pattern START = Pattern.compile("(?:(\\d{1,2})h)?(?:(\\d{1,4})m)?(?:(\\d{1,5})s?)?");
+
+	private static final int MAX_START_SECONDS = 24 * 60 * 60;
 
 	private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
 
@@ -21,7 +27,7 @@ public final class YouTubeLinkParser {
 	private YouTubeLinkParser() {
 	}
 
-	public static Optional<String> parseVideoId(String link) {
+	public static Optional<YouTubeLink> parse(String link) {
 		if (link == null || link.isBlank()) {
 			return Optional.empty();
 		}
@@ -36,7 +42,23 @@ public final class YouTubeLinkParser {
 		if (uri.getHost() == null || !isHttp(uri.getScheme())) {
 			return Optional.empty();
 		}
-		return findCandidate(uri).filter((id) -> VIDEO_ID.matcher(id).matches());
+		return findCandidate(uri).filter((id) -> VIDEO_ID.matcher(id).matches())
+			.map((id) -> new YouTubeLink(id, findStart(uri)));
+	}
+
+	/** Thời điểm ghi sai thì phát từ đầu, không đáng để từ chối cả link. */
+	private static int findStart(URI uri) {
+		String text = queryParameter(uri, "t").or(() -> queryParameter(uri, "start")).orElse("");
+		Matcher matcher = START.matcher(text);
+		if (!matcher.matches()) {
+			return 0;
+		}
+		int seconds = number(matcher.group(1)) * 3600 + number(matcher.group(2)) * 60 + number(matcher.group(3));
+		return Math.min(seconds, MAX_START_SECONDS);
+	}
+
+	private static int number(String digits) {
+		return digits == null ? 0 : Integer.parseInt(digits);
 	}
 
 	private static boolean isHttp(String scheme) {

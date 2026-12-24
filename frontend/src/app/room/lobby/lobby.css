@@ -131,3 +131,7 @@ dd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.watch-only {
+  grid-template-columns: minmax(0, 24.5rem);
+}

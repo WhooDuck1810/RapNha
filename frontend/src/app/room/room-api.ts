@@ -7,6 +7,8 @@ export interface FoundRoom {
   name: string;
   /** Ghế trống tiếp theo, null khi phòng đã đầy. */
   freeSeat: string | null;
+  /** Phòng không có cuộc gọi trong app. */
+  watchOnly: boolean;
 }
 
 export interface CreatedRoom {
@@ -19,8 +21,8 @@ export interface CreatedRoom {
 export class RoomApi {
   private readonly http = inject(HttpClient);
 
-  create(videoUrl: string, name: string): Observable<CreatedRoom> {
-    return this.http.post<CreatedRoom>('api/rooms', { videoUrl, name });
+  create(videoUrl: string, name: string, watchOnly: boolean): Observable<CreatedRoom> {
+    return this.http.post<CreatedRoom>('api/rooms', { videoUrl, name, watchOnly });
   }
 
   find(code: string): Observable<FoundRoom> {

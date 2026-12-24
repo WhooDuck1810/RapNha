@@ -61,7 +61,8 @@ public class RoomController {
 	public RoomResponse get(@PathVariable String code, HttpServletRequest http) {
 		rateLimiter.require(Limit.FIND_ROOM, http.getRemoteAddr());
 		Room room = roomService.findByCode(code);
-		return new RoomResponse(room.getCode(), room.getName(), seatFinder.freeSeat(room.getCode()).orElse(null));
+		return new RoomResponse(room.getCode(), room.getName(), seatFinder.freeSeat(room.getCode()).orElse(null),
+				seatFinder.isWatchOnly(room.getCode()));
 	}
 
 }

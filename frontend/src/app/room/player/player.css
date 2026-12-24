@@ -175,3 +175,8 @@ input[type='range'] {
     flex: 1;
   }
 }
+
+.message a {
+  color: var(--marigold);
+  font-weight: 600;
+}

@@ -29,6 +29,8 @@ export class Lobby {
   readonly roomName = input.required<string>();
   readonly seat = input.required<string>();
   readonly nickname = input('');
+  /** Phòng không có cuộc gọi: không hỏi gì về mic và camera. */
+  readonly watchOnly = input(false);
   readonly entered = output<string>();
 
   protected readonly preview = signal<MediaStream | null>(null);

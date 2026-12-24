@@ -1,5 +1,6 @@
 import { Component, computed, inject, output, signal } from '@angular/core';
 import { Icon } from '../icon/icon';
+import { RoomSocket } from '../room-socket';
 import { DuckStrength, ViewingSettings } from '../viewing-settings';
 import { Call } from './call';
 import { DeviceSelect } from './device-select';
@@ -13,6 +14,7 @@ import { MediaSettings } from './media-settings';
 })
 export class CallPanel {
   protected readonly call = inject(Call);
+  protected readonly room = inject(RoomSocket);
   protected readonly settings = inject(MediaSettings);
   protected readonly viewing = inject(ViewingSettings);
 

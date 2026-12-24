@@ -29,13 +29,13 @@ public class RoomService {
 
 	/** @param ownerAccountId null nếu người tạo là khách */
 	public CreatedRoomResponse create(CreateRoomRequest request, UUID ownerAccountId) {
-		String videoId = YouTubeLinkParser.parseVideoId(request.videoUrl())
+		YouTubeLink video = YouTubeLinkParser.parse(request.videoUrl())
 			.orElseThrow(InvalidVideoLinkException::new);
 		String name = (request.name() == null || request.name().isBlank()) ? DEFAULT_NAME : request.name().strip();
 		String hostToken = SecretToken.generate();
 
-		Room room = rooms.save(new Room(unusedCode(), name, videoId, SecretToken.hash(hostToken), ownerAccountId,
-				clock.instant()));
+		Room room = rooms.save(new Room(unusedCode(), name, video, SecretToken.hash(hostToken), ownerAccountId,
+				Boolean.TRUE.equals(request.watchOnly()), clock.instant()));
 		return new CreatedRoomResponse(room.getCode(), room.getName(), hostToken);
 	}
 

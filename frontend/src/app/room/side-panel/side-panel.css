@@ -179,3 +179,13 @@ form button {
   background: var(--marigold);
   color: var(--ground);
 }
+
+/* Có thêm nút "Phát ngay" thì ô nhập chiếm một hàng riêng */
+.add {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.add:has(button + button) input {
+  flex: 1 1 100%;
+}

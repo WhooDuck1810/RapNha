@@ -48,7 +48,15 @@ export class RoomSocket implements OnDestroy {
   readonly members = signal<Member[]>([]);
   readonly queue = signal<QueueItem[]>([]);
   readonly locked = signal(false);
+  /** Phòng không có cuộc gọi, mọi người chỉ xem cùng nhau. */
+  readonly watchOnly = signal(false);
   readonly chat = signal<ChatEntry[]>([]);
+  private readonly videoFailures = signal<{ seq: number; memberIds: string[] } | null>(null);
+  /** Id những người mà YouTube không cho phát video hiện tại. */
+  readonly cannotWatch = computed(() => {
+    const failures = this.videoFailures();
+    return failures && failures.seq === this.playback()?.seq ? failures.memberIds : [];
+  });
   readonly reactions = signal<Reaction[]>([]);
 
   readonly me = computed(() => this.members().find((member) => member.id === this.memberId()));
@@ -180,6 +188,12 @@ export class RoomSocket implements OnDestroy {
       case 'lock':
         this.locked.set(message.locked);
         break;
+      case 'videoFailures':
+        this.videoFailures.set(message);
+        break;
+      case 'watchOnly':
+        this.watchOnly.set(message.watchOnly);
+        break;
       case 'chat':
         this.chat.update((entries) => [...entries, message.entry].slice(-MAX_CHAT_ENTRIES));
         break;
@@ -218,6 +232,9 @@ export class RoomSocket implements OnDestroy {
     this.members.set(message.members);
     this.queue.set(message.queue);
     this.locked.set(message.locked);
+    this.watchOnly.set(message.watchOnly);
+    // Server gửi lại ngay sau message này nếu vẫn còn ai không xem được
+    this.videoFailures.set(null);
     this.chat.set(message.chat);
     this.playback.set(message.playback);
     this.status.set('joined');

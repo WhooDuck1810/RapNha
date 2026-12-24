@@ -44,6 +44,14 @@
             <a [href]="watchUrl(video.videoId)" target="_blank" rel="noopener">{{ video.title }}</a>
             <p>{{ video.channel }}</p>
           </div>
+          <button
+            type="button"
+            [disabled]="!room.canControl()"
+            [attr.aria-label]="'Phát ngay ' + video.title"
+            (click)="play(video)"
+          >
+            Phát
+          </button>
           <button type="button" [attr.aria-label]="'Thêm ' + video.title" (click)="add(video)">
             Thêm
           </button>
@@ -123,7 +131,7 @@
     <p class="search-error" role="alert">{{ searchError() }}</p>
   }
   @if (!showUploads()) {
-    <form (submit)="addOrSearch($event, urlInput)">
+    <form class="add" (submit)="addOrSearch($event, urlInput)">
       <input
         #urlInput
         type="text"
@@ -131,9 +139,15 @@
         autocomplete="off"
         [attr.aria-label]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
         [placeholder]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
+        (input)="onType(urlInput.value)"
       />
+      @if (typedLink()) {
+        <button type="button" [disabled]="!room.canControl()" (click)="playNow(urlInput)">
+          Phát ngay
+        </button>
+      }
       <button type="submit" [disabled]="searching()">
-        {{ searching() ? 'Đang tìm' : features().youTubeSearch ? 'Tìm' : 'Thêm' }}
+        {{ searching() ? 'Đang tìm' : features().youTubeSearch && !typedLink() ? 'Tìm' : 'Thêm' }}
       </button>
     </form>
   }

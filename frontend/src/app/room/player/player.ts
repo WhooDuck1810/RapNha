@@ -6,6 +6,7 @@ import {
   computed,
   effect,
   inject,
+  output,
   signal,
   untracked,
   viewChild,
@@ -13,7 +14,7 @@ import {
 import { Call } from '../call/call';
 import { Icon } from '../icon/icon';
 import { RoomSocket } from '../room-socket';
-import { Playback, REACTIONS } from '../room.models';
+import { Member, Playback, REACTIONS } from '../room.models';
 import { DRIFT_THRESHOLD_SECONDS, DriftCorrector, expectedPosition } from '../sync/drift';
 import { Uploads, isUpload } from '../uploads/uploads';
 import { ViewingSettings } from '../viewing-settings';
@@ -45,6 +46,8 @@ export class Player {
   private readonly call = inject(Call);
   private readonly viewing = inject(ViewingSettings);
   private readonly uploads = inject(Uploads);
+  /** Người dùng muốn chọn clip khác. */
+  readonly pickVideo = output<void>();
   protected readonly reactionChoices = REACTIONS;
 
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
@@ -80,6 +83,34 @@ export class Player {
     return Math.abs(drift) < DRIFT_THRESHOLD_SECONDS
       ? `Đã khớp, lệch ${Math.abs(drift).toFixed(1).replace('.', ',')} giây`
       : 'Đang chỉnh cho khớp';
+  });
+
+  /** Link mở clip trên YouTube, undefined với video tải lên. */
+  protected readonly youTubeUrl = computed(() => {
+    const videoId = this.room.playback()?.videoId;
+    return videoId && !isUpload(videoId) ? `https://www.youtube.com/watch?v=${videoId}` : undefined;
+  });
+
+  /** Clip có thể chỉ bị chặn với một người, nên nói rõ ai xem được và ai không. */
+  protected readonly othersNote = computed(() => {
+    const failed = this.room.cannotWatch();
+    const others = this.room.members().filter((m) => m.connected && m.id !== this.room.memberId());
+    const names = (members: Member[]) => members.map((member) => member.nickname).join(', ');
+    const watching = others.filter((member) => !failed.includes(member.id));
+    const blocked = others.filter((member) => failed.includes(member.id));
+    if (!this.error()) {
+      return blocked.length ? `${names(blocked)} không phát được clip này trên máy của họ.` : '';
+    }
+    if (!failed.includes(this.room.memberId())) {
+      return '';
+    }
+    if (watching.length) {
+      return `${names(watching)} vẫn xem được.`;
+    }
+    if (this.room.queue().length) {
+      return 'Cả phòng đều không xem được, sẽ tự sang clip tiếp theo.';
+    }
+    return others.length ? 'Cả phòng đều không xem được.' : '';
   });
 
   private readonly player = signal<VideoPlayer | undefined>(undefined);
@@ -232,7 +263,12 @@ export class Player {
       ready: () => this.onReady(),
       stateChanged: (state: PlayerState) => this.onStateChange(state),
       clicked: () => this.room.canControl() && this.togglePlay(),
-      failed: (message: string) => this.error.set(message),
+      failed: (message: string, unplayable = false) => {
+        this.error.set(message);
+        if (unplayable) {
+          this.room.send({ type: 'videoFailed', seq: this.loadedSeq });
+        }
+      },
     };
     this.player.set(
       kind === 'youtube'
@@ -281,6 +317,7 @@ export class Player {
     this.error.set('');
     this.needsClick.set(false);
     this.duration.set(0);
+    this.videoTitle.set('');
     this.quiet(QUIET_AFTER_LOAD_MS);
     // Video tải lên mở lần đầu chậm hơn tua nhiều, nên không học độ trễ từ lúc mở
     if (playback.playing && this.kind === 'youtube') {

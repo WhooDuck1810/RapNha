@@ -28,6 +28,16 @@ describe('Màn hình vào ghế', () => {
     expect(page.querySelector('.enter')?.textContent).toContain('Vào ghế A2');
   });
 
+  it('phòng chỉ xem thì không hỏi mic và camera', async () => {
+    const { fixture, page, entered } = await render(async () => new MediaStream());
+    fixture.componentRef.setInput('watchOnly', true);
+    await fixture.whenStable();
+    expect(page.querySelector('.toggles')).toBeNull();
+    expect(page.querySelector('app-device-select')).toBeNull();
+    page.querySelector('form')!.dispatchEvent(new Event('submit'));
+    expect(entered).toHaveBeenCalledWith('An');
+  });
+
   it('vẫn vào được khi trình duyệt từ chối camera', async () => {
     const { fixture, page, entered } = await render(async () => {
       throw new DOMException('denied', 'NotAllowedError');

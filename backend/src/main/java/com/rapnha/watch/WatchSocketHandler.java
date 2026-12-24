@@ -178,7 +178,7 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 	}
 
 	private void sendCallToken(ClientConnection connection) {
-		MemberView member = connection.room.requireMember(connection.memberId);
+		MemberView member = connection.room.requireCaller(connection.memberId);
 		String token = callService.createToken(connection.roomCode, member.id(), member.nickname());
 		connection.send(new ServerMessage.CallToken(callService.url(), token));
 	}

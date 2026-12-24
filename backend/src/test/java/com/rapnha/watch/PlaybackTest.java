@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 class PlaybackTest {
 
-	private final Playback start = Playback.paused("M7lc1UVf-VE", 1, 1_000);
+	private final Playback start = Playback.paused("M7lc1UVf-VE", 1, 0, 1_000);
 
 	@Test
 	void positionMovesOnlyWhilePlaying() {
@@ -35,7 +35,7 @@ class PlaybackTest {
 
 	@Test
 	void nextVideoStartsFromZeroWithNewSeq() {
-		Playback next = start.play(1_000).nextVideo("aqz-KE-bpKQ", 9_000);
+		Playback next = start.play(1_000).nextVideo("aqz-KE-bpKQ", 0, 9_000);
 		assertThat(next.seq()).isEqualTo(2);
 		assertThat(next.playing()).isTrue();
 		assertThat(next.positionAt(9_000)).isZero();

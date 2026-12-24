@@ -58,7 +58,8 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 	private Entry load(Room room) {
 		long now = clock.millis();
 		RoomSnapshot state = stateStore.load(room.getId(), now)
-			.orElseGet(() -> RoomSnapshot.initial(room.getVideoId(), now));
+			.orElseGet(() -> RoomSnapshot.initial(room.getVideoId(), room.getVideoStartSeconds(),
+					room.isWatchOnly(), now));
 		LiveRoom liveRoom = new LiveRoom(room.getName(), room.getHostTokenHash(),
 				room.getOwnerAccountId(), state, (memberId) -> callService.remove(room.getCode(), memberId), now);
 		return new Entry(room, liveRoom);
@@ -68,6 +69,11 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 	public Optional<String> freeSeat(String roomCode) {
 		// Mở cả phòng chưa có ai, vì ghế cũ có thể đang được giữ sau khi backend khởi động lại
 		return open(roomCode).liveRoom().findFreeSeat();
+	}
+
+	@Override
+	public boolean isWatchOnly(String roomCode) {
+		return open(roomCode).liveRoom().isWatchOnly();
 	}
 
 	@Override
@@ -125,7 +131,10 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 		long now = clock.millis();
 		entries.values().forEach((entry) -> {
 			entry.liveRoom().releaseExpiredSeats(now);
-			callService.removeStrangers(entry.room().getCode(), entry.liveRoom()::memberIds);
+			entry.liveRoom().skipUnplayableVideo(now);
+			if (entry.liveRoom().mayHaveCall(now)) {
+				callService.removeStrangers(entry.room().getCode(), entry.liveRoom()::callerIds);
+			}
 		});
 		entries.values().removeIf((entry) -> entry.liveRoom().isExpired(now));
 	}

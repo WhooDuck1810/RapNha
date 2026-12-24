@@ -56,12 +56,15 @@ export type ClientMessage =
   | { type: 'play' | 'pause' | 'next' | 'ended'; seq: number }
   | { type: 'seek'; seq: number; position: number }
   | { type: 'queueAdd'; url: string }
+  | { type: 'playNow'; seq: number; url: string }
+  | { type: 'videoFailed'; seq: number }
   | { type: 'queueAddUpload'; uploadId: string }
   | { type: 'queueRemove'; id: string }
   | { type: 'vote'; id: string; up: boolean }
   | { type: 'chat'; text: string }
   | { type: 'reaction'; emoji: string }
   | { type: 'setLock'; locked: boolean }
+  | { type: 'setWatchOnly'; watchOnly: boolean }
   | { type: 'kick'; memberId: string }
   | { type: 'leave' | 'callToken' };
 
@@ -80,6 +83,7 @@ export interface WelcomeMessage {
   members: Member[];
   queue: QueueItem[];
   locked: boolean;
+  watchOnly: boolean;
   chat: ChatEntry[];
 }
 
@@ -90,6 +94,8 @@ export type ServerMessage =
   | { type: 'members'; members: Member[] }
   | { type: 'queue'; queue: QueueItem[] }
   | { type: 'lock'; locked: boolean }
+  | { type: 'watchOnly'; watchOnly: boolean }
+  | { type: 'videoFailures'; seq: number; memberIds: string[] }
   | { type: 'chat'; entry: ChatEntry }
   | { type: 'reaction'; memberId: string; emoji: string }
   | ({ type: 'callToken' } & CallAccess)

@@ -8,4 +8,6 @@ public interface SeatFinder {
 	/** Ghế trống tiếp theo của phòng, rỗng khi phòng đã đầy. */
 	Optional<String> freeSeat(String roomCode);
 
+	boolean isWatchOnly(String roomCode);
+
 }
