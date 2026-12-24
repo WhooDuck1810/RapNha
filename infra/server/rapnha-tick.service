@@ -1,0 +1,6 @@
+[Unit]
+Description=Tự tắt server khi không ai xem
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rapnha tick

@@ -1,0 +1,127 @@
+/* Ở 1440x900: lề 32px, video 960x540, cột phải 392px. Màn hình thấp hơn thì video nhỏ lại cho vừa. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24.5rem;
+  gap: 1rem 1.5rem;
+  max-width: max(64rem, calc((100dvh - 22.5rem) * 16 / 9 + 30rem));
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+header {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.brand {
+  color: var(--marigold);
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+h1 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+header h1 {
+  flex: 1;
+}
+
+.lock-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.ticket {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  /* Vết khuyết hai bên của tấm vé */
+  background:
+    radial-gradient(circle at 0 50%, var(--ground) 0.375rem, transparent 0.4rem),
+    radial-gradient(circle at 100% 50%, var(--ground) 0.375rem, transparent 0.4rem), var(--ticket);
+  color: var(--ground);
+}
+
+.code {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.hint {
+  padding-left: 0.75rem;
+  border-left: 2px dashed var(--ground);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.75rem;
+  container: stage / inline-size;
+}
+
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  /* Cao đúng bằng cột video; chat dài thì cuộn bên trong thay vì đẩy trang dài ra */
+  height: 0;
+  min-height: 100%;
+}
+
+app-side-panel {
+  flex: 1;
+}
+
+.door {
+  display: grid;
+  align-content: center;
+  gap: 1.25rem;
+  max-width: 72rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.door > h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.door > a:not(.brand) {
+  color: var(--marigold);
+}
+
+@media (max-width: 64rem) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.25rem;
+  }
+
+  aside {
+    height: auto;
+  }
+
+  app-side-panel {
+    flex: none;
+    height: 26rem;
+  }
+
+  /* Nút cuộc gọi nằm ngay dưới hàng ghế */
+  app-call-panel {
+    order: -1;
+  }
+}

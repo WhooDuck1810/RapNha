@@ -1,0 +1,6 @@
+# Bật bằng SPRING_PROFILES_ACTIVE=prod. ProductionGuard kiểm tra các secret trước khi app chạy.
+rapnha:
+  private-mode:
+    production: true
+  upload:
+    enabled: ${UPLOAD_ENABLED:false} # server 2 GB không đủ sức convert video

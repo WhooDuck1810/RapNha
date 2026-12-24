@@ -1,0 +1,79 @@
+<h1>Ngồi vào ghế của bạn</h1>
+
+<div class="layout" [class.watch-only]="watchOnly()">
+  @if (!watchOnly()) {
+    <section aria-label="Xem thử camera">
+      <div class="preview">
+        @if (preview()) {
+          <video #video autoplay muted playsinline></video>
+        } @else {
+          <p>Camera đang tắt</p>
+        }
+      </div>
+      <div class="toggles">
+        <button
+          type="button"
+          [class.on]="settings.startWithMic()"
+          [attr.aria-pressed]="settings.startWithMic()"
+          (click)="toggleMic()"
+        >
+          <app-icon [name]="settings.startWithMic() ? 'mic' : 'mic-off'" />
+          {{ settings.startWithMic() ? 'Mic sẽ bật' : 'Bật mic' }}
+        </button>
+        <button
+          type="button"
+          [class.on]="settings.startWithCamera()"
+          [attr.aria-pressed]="settings.startWithCamera()"
+          (click)="toggleCamera()"
+        >
+          <app-icon [name]="settings.startWithCamera() ? 'camera' : 'camera-off'" />
+          {{ settings.startWithCamera() ? 'Tắt camera' : 'Bật camera' }}
+        </button>
+      </div>
+      <p class="hint">Không có mic hay camera vẫn vào xem và chat được.</p>
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+    </section>
+  }
+
+  <form (submit)="enter($event, name.value)">
+    <dl class="ticket">
+      <div class="room">
+        <dt>Phòng</dt>
+        <dd>{{ roomName() }}</dd>
+      </div>
+      <div>
+        <dt>Mã vé</dt>
+        <dd>{{ code() }}</dd>
+      </div>
+      <div>
+        <dt>Ghế</dt>
+        <dd>{{ seat() }}</dd>
+      </div>
+    </dl>
+
+    <label for="nickname">Tên của bạn</label>
+    <input
+      #name
+      id="nickname"
+      type="text"
+      required
+      maxlength="24"
+      autocomplete="nickname"
+      placeholder="Mọi người sẽ thấy tên này"
+      [value]="nickname() || auth.session()?.displayName?.slice(0, 24) || ''"
+    />
+    @if (watchOnly()) {
+      <p class="hint">Phòng này chỉ để xem, không có cuộc gọi trong app.</p>
+    } @else {
+      <app-device-select
+        kind="audioinput"
+        label="Mic"
+        (picked)="settings.select('audioinput', $event)"
+      />
+      <app-device-select kind="videoinput" label="Camera" (picked)="pickCamera($event)" />
+    }
+    <button type="submit" class="enter">Vào ghế {{ seat() }}</button>
+  </form>
+</div>

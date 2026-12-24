@@ -1,0 +1,40 @@
+<main>
+  <a class="brand" routerLink="/">RapNha</a>
+  <h1>Đổi mật khẩu</h1>
+  <p class="muted">Tài khoản {{ auth.session()?.displayName }}</p>
+  <form (submit)="changePassword($event, current.value, next.value, repeated.value)">
+    <!-- Để trình quản lý mật khẩu biết đang đổi cho tài khoản nào -->
+    <input type="text" autocomplete="username" hidden [value]="auth.session()?.displayName ?? ''" />
+    <label for="current-password">Mật khẩu hiện tại</label>
+    <input
+      #current
+      id="current-password"
+      type="password"
+      required
+      maxlength="200"
+      autocomplete="current-password"
+    />
+    <label for="new-password">Mật khẩu mới</label>
+    <input
+      #next
+      id="new-password"
+      type="password"
+      required
+      maxlength="200"
+      autocomplete="new-password"
+    />
+    <label for="repeated-password">Nhập lại mật khẩu mới</label>
+    <input
+      #repeated
+      id="repeated-password"
+      type="password"
+      required
+      maxlength="200"
+      autocomplete="new-password"
+    />
+    <p class="error" role="alert">{{ error() }}</p>
+    <p class="done" role="status">{{ done() }}</p>
+    <button type="submit" class="primary" [disabled]="busy()">Đổi mật khẩu</button>
+  </form>
+  <a routerLink="/">Về trang chủ</a>
+</main>

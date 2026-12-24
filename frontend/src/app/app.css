@@ -1,0 +1,8 @@
+p {
+  padding: 0.625rem 1rem;
+  background: var(--marigold);
+  color: var(--ground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}

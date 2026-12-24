@@ -1,0 +1,83 @@
+<ol tabindex="0" aria-label="Video đã tải lên">
+  @for (video of uploads.videos(); track video.id) {
+    <li>
+      <div class="about">
+        <strong>{{ video.title }}</strong>
+        <p [class.failed]="video.status === 'FAILED'">{{ statusLabel(video) }}</p>
+        @if (percent(video); as value) {
+          <progress max="100" [value]="value" [attr.aria-label]="video.title"></progress>
+        }
+      </div>
+      <div class="actions">
+        @if (video.status === 'READY') {
+          <button
+            type="button"
+            class="primary"
+            [disabled]="inQueue(video)"
+            [attr.aria-label]="'Thêm ' + video.title"
+            (click)="addToQueue(video)"
+          >
+            {{ inQueue(video) ? 'Đã thêm' : 'Thêm' }}
+          </button>
+        }
+        @if (video.canManage) {
+          @if (video.canRetry) {
+            <button
+              type="button"
+              [attr.aria-label]="'Thử lại ' + video.title"
+              (click)="uploads.retry(video)"
+            >
+              Thử lại
+            </button>
+          }
+          <button
+            type="button"
+            [attr.aria-label]="
+              (video.status === 'READY' || video.status === 'FAILED' ? 'Xoá ' : 'Huỷ ') +
+              video.title
+            "
+            (click)="delete(video)"
+          >
+            {{ video.status === 'READY' || video.status === 'FAILED' ? 'Xoá' : 'Huỷ' }}
+          </button>
+        }
+      </div>
+    </li>
+  } @empty {
+    <li class="empty">Phòng chưa có video nào được tải lên.</li>
+  }
+</ol>
+
+@if (uploads.error()) {
+  <p class="error" role="alert">{{ uploads.error() }}</p>
+}
+
+<form (submit)="send($event, input)">
+  <label class="file">
+    <span>{{ file()?.name ?? 'Chọn file video' }}</span>
+    <input #input type="file" accept="video/*,.mkv" (change)="pick(input)" />
+  </label>
+  @if (tooBig()) {
+    <p class="error" role="alert">
+      File này quá lớn, tối đa {{ gigabytes(uploads.usage()!.maxFileBytes) }}.
+    </p>
+  }
+  <label class="rights">
+    <input
+      #rights
+      type="checkbox"
+      [checked]="confirmed()"
+      (change)="confirmed.set(rights.checked)"
+    />
+    Mình có quyền chia sẻ file này với cả phòng
+  </label>
+  <button type="submit" [disabled]="!canSend()">
+    {{ uploads.sending() ? 'Đang tải lên' : 'Tải lên' }}
+  </button>
+  @if (uploads.usage(); as usage) {
+    <p class="note">
+      Tối đa {{ gigabytes(usage.maxFileBytes) }} mỗi file. Máy chủ đã dùng
+      {{ gigabytes(usage.usedBytes) }} trong {{ gigabytes(usage.maxTotalBytes) }}.
+    </p>
+  }
+</form>

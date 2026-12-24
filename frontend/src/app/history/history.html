@@ -1,0 +1,70 @@
+<main>
+  <a class="brand" routerLink="/">RapNha</a>
+  <h1>Phim đã xem</h1>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  @if (entries(); as list) {
+    @if (!auth.session()) {
+      <p>Đăng nhập để RapNha nhớ những phòng bạn đã xem.</p>
+      <a class="action" [href]="loginUrl">Đăng nhập bằng Google</a>
+    } @else {
+      @if (list.length) {
+        <ol>
+          @for (entry of list; track entry.id) {
+            <li>
+              <div class="about">
+                <h2>{{ entry.roomName }}</h2>
+                <p class="muted">{{ date(entry) }}</p>
+                @if (entry.companions.length) {
+                  <p>Xem cùng {{ entry.companions.join(', ') }}</p>
+                }
+                @if (entry.videos.length) {
+                  <ul>
+                    @for (video of entry.videos; track video.videoId; let i = $index) {
+                      <li>
+                        @if (video.videoId.startsWith('upload:')) {
+                          {{ video.title ?? 'Video tải lên đã bị xoá' }}
+                        } @else {
+                          <a
+                            [href]="'https://www.youtube.com/watch?v=' + video.videoId"
+                            target="_blank"
+                            rel="noopener"
+                            >{{ video.title ?? 'Video YouTube ' + (i + 1) }}</a
+                          >
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+              <div class="actions">
+                <a class="action" [routerLink]="['/rap', entry.roomCode]">Mở lại phòng</a>
+                <button type="button" (click)="delete(entry)">Xoá</button>
+              </div>
+            </li>
+          }
+        </ol>
+      } @else {
+        <p>Chưa có buổi xem nào. Lịch sử được ghi khi bạn vào phòng lúc đã đăng nhập.</p>
+      }
+
+      <section aria-labelledby="data-title">
+        <h2 id="data-title">Dữ liệu của bạn</h2>
+        <p class="muted">Chỉ mình bạn xem được lịch sử này.</p>
+        <div class="actions">
+          @if (list.length) {
+            <button type="button" (click)="deleteAll()">Xoá hết lịch sử</button>
+          }
+          @if (!features().privateMode) {
+            <button type="button" class="danger" (click)="deleteAccount()">Xoá tài khoản</button>
+          }
+        </div>
+      </section>
+    }
+  } @else if (!error()) {
+    <p>Đang tải…</p>
+  }
+</main>

@@ -1,0 +1,94 @@
+<div class="page">
+  <header>
+    <span class="brand">RapNha</span>
+    <p class="health" role="status" [attr.data-state]="health()">{{ healthLabel() }}</p>
+    <a class="privacy" routerLink="/rieng-tu">Điều khoản và quyền riêng tư</a>
+    @if (auth.session(); as session) {
+      <div class="account">
+        @if (session.avatarUrl) {
+          <img
+            [src]="session.avatarUrl"
+            alt=""
+            width="32"
+            height="32"
+            referrerpolicy="no-referrer"
+          />
+        }
+        <span class="name">{{ session.displayName }}</span>
+        <a routerLink="/lich-su">Phim đã xem</a>
+        @if (features().privateMode) {
+          <a routerLink="/tai-khoan">Đổi mật khẩu</a>
+        }
+        <button type="button" (click)="signOut()">Đăng xuất</button>
+      </div>
+    } @else if (features().login) {
+      <a class="login" [href]="loginUrl">Đăng nhập bằng Google</a>
+    }
+  </header>
+  @if (loginResult() === 'loi' && !auth.session()) {
+    <p class="login-error" role="alert">
+      Đăng nhập chưa thành công. Bạn thử lại, hoặc cứ dùng tiếp với tư cách khách.
+    </p>
+  }
+
+  <main>
+    <section class="open" aria-labelledby="open-title">
+      <h1 id="open-title">Tối nay xem gì?</h1>
+      <p class="lead">Dán link YouTube, gửi mã vé cho bạn bè rồi cùng xem một lúc.</p>
+
+      <form class="open-form" (submit)="openRoom($event, url.value, name.value, watchOnly.checked)">
+        <label for="video-url">Link YouTube</label>
+        <input
+          #url
+          id="video-url"
+          type="text"
+          inputmode="url"
+          required
+          maxlength="500"
+          autocomplete="off"
+          placeholder="https://www.youtube.com/watch?v=…"
+        />
+        <label for="room-name">Tên phòng (không bắt buộc)</label>
+        <div class="row">
+          <input #name id="room-name" type="text" maxlength="80" autocomplete="off" />
+          <button type="submit" [disabled]="busy()">Mở rạp</button>
+        </div>
+        <label class="check">
+          <input #watchOnly type="checkbox" />
+          Chỉ xem, cả phòng gọi bằng Messenger hoặc app khác
+        </label>
+        @if (openError()) {
+          <p class="error" role="alert">{{ openError() }}</p>
+        }
+      </form>
+    </section>
+
+    <section class="ticket" aria-labelledby="ticket-title">
+      <h2 id="ticket-title">Có mã vé rồi?</h2>
+      <form (submit)="enterRoom($event, code.value)">
+        <label for="room-code">Mã vé gồm 6 ký tự</label>
+        <input
+          #code
+          id="room-code"
+          class="code"
+          type="text"
+          required
+          maxlength="6"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+        />
+        <button type="submit" [disabled]="busy()">Vào rạp</button>
+        @if (codeError()) {
+          <p class="error" role="alert">{{ codeError() }}</p>
+        }
+      </form>
+    </section>
+  </main>
+
+  <div class="seats" aria-hidden="true">
+    @for (seat of seats; track seat) {
+      <span>{{ seat }}</span>
+    }
+  </div>
+</div>

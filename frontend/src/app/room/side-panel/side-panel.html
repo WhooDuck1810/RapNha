@@ -1,0 +1,154 @@
+<div class="tabs" role="group" aria-label="Chọn nội dung">
+  <button type="button" [attr.aria-pressed]="tab() === 'chat'" (click)="tab.set('chat')">
+    Chat
+  </button>
+  <button type="button" [attr.aria-pressed]="tab() === 'queue'" (click)="tab.set('queue')">
+    Hàng đợi ({{ room.queue().length }})
+  </button>
+</div>
+
+@if (tab() === 'chat') {
+  <ol class="messages" #messages tabindex="0" aria-label="Tin nhắn" aria-live="polite">
+    @for (entry of room.chat(); track entry.id) {
+      <li>
+        <span class="seat">{{ entry.seat }}</span>
+        <strong>{{ entry.nickname }}</strong>
+        <p>{{ entry.text }}</p>
+      </li>
+    } @empty {
+      <li class="empty">Chưa có tin nhắn. Bạn mở lời trước nhé.</li>
+    }
+  </ol>
+  <form (submit)="sendChat($event, chatInput)">
+    <input
+      #chatInput
+      type="text"
+      maxlength="300"
+      autocomplete="off"
+      aria-label="Tin nhắn"
+      placeholder="Nhắn cho cả rạp"
+    />
+    <button type="submit">Gửi</button>
+  </form>
+} @else {
+  @if (results(); as videos) {
+    <div class="results-head">
+      <strong>Kết quả từ YouTube</strong>
+      <button type="button" class="link" (click)="closeResults()">Về hàng đợi</button>
+    </div>
+    <ol class="queue" tabindex="0" aria-label="Kết quả từ YouTube">
+      @for (video of videos; track video.videoId) {
+        <li>
+          <img [src]="thumbnail(video.videoId)" alt="" width="96" height="54" />
+          <div>
+            <a [href]="watchUrl(video.videoId)" target="_blank" rel="noopener">{{ video.title }}</a>
+            <p>{{ video.channel }}</p>
+          </div>
+          <button
+            type="button"
+            [disabled]="!room.canControl()"
+            [attr.aria-label]="'Phát ngay ' + video.title"
+            (click)="play(video)"
+          >
+            Phát
+          </button>
+          <button type="button" [attr.aria-label]="'Thêm ' + video.title" (click)="add(video)">
+            Thêm
+          </button>
+        </li>
+      } @empty {
+        <li class="empty">YouTube không tìm thấy video nào. Bạn thử từ khoá khác nhé.</li>
+      }
+    </ol>
+    <p class="legal">
+      <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener"
+        >Điều khoản YouTube</a
+      >
+      <a href="https://policies.google.com/privacy" target="_blank" rel="noopener"
+        >Quyền riêng tư của Google</a
+      >
+      <a routerLink="/rieng-tu" target="_blank">Quyền riêng tư của RapNha</a>
+    </p>
+  } @else if (showUploads()) {
+    <div class="results-head">
+      <strong>Video tải lên</strong>
+      <button type="button" class="link" (click)="showUploads.set(false)">Về hàng đợi</button>
+    </div>
+    @defer {
+      <app-upload-panel />
+    }
+  } @else {
+    <ol class="queue" tabindex="0" aria-label="Video đang chờ">
+      @for (item of room.queue(); track item.id; let i = $index) {
+        <li>
+          <button
+            type="button"
+            class="vote"
+            [class.on]="voted(item)"
+            [attr.aria-pressed]="voted(item)"
+            [attr.aria-label]="'Vote cho ' + title(item, i) + ', đang có ' + item.voters.length"
+            (click)="room.send({ type: 'vote', id: item.id, up: !voted(item) })"
+          >
+            <span aria-hidden="true">▲</span>{{ item.voters.length }}
+          </button>
+          @if (isUpload(item.videoId)) {
+            <span class="file-mark" aria-hidden="true">FILE</span>
+          } @else {
+            <img [src]="thumbnail(item.videoId)" alt="" width="96" height="54" />
+          }
+          <div>
+            @if (isUpload(item.videoId)) {
+              <strong>{{ title(item, i) }}</strong>
+            } @else {
+              <a [href]="watchUrl(item.videoId)" target="_blank" rel="noopener">{{
+                title(item, i)
+              }}</a>
+            }
+            <p>{{ item.addedBy }} thêm</p>
+          </div>
+          <button
+            type="button"
+            [attr.aria-label]="'Bỏ ' + title(item, i)"
+            (click)="room.send({ type: 'queueRemove', id: item.id })"
+          >
+            Bỏ
+          </button>
+        </li>
+      } @empty {
+        <li class="empty">
+          Hàng đợi đang trống. {{ features().youTubeSearch ? 'Tìm video hoặc dán' : 'Dán' }} link
+          YouTube ở dưới để thêm. Video nhiều vote nhất phát trước.
+        </li>
+      }
+    </ol>
+    @if (features().upload) {
+      <button type="button" class="link uploads" (click)="showUploads.set(true)">
+        Tải video từ máy lên
+      </button>
+    }
+  }
+  @if (searchError()) {
+    <p class="search-error" role="alert">{{ searchError() }}</p>
+  }
+  @if (!showUploads()) {
+    <form class="add" (submit)="addOrSearch($event, urlInput)">
+      <input
+        #urlInput
+        type="text"
+        maxlength="500"
+        autocomplete="off"
+        [attr.aria-label]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
+        [placeholder]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
+        (input)="onType(urlInput.value)"
+      />
+      @if (typedLink()) {
+        <button type="button" [disabled]="!room.canControl()" (click)="playNow(urlInput)">
+          Phát ngay
+        </button>
+      }
+      <button type="submit" [disabled]="searching()">
+        {{ searching() ? 'Đang tìm' : features().youTubeSearch && !typedLink() ? 'Tìm' : 'Thêm' }}
+      </button>
+    </form>
+  }
+}

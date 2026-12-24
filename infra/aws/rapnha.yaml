@@ -1,0 +1,228 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: RapNha - một server nhỏ chỉ bật khi xem phim, đứng sau proxy HTTPS có sẵn trong cùng VPC.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet trong VPC của proxy
+  PrivateIp:
+    Type: String
+    Description: IP nội bộ cố định còn trống trong subnet, proxy sẽ chuyển tiếp tới đây
+    AllowedPattern: ^\d{1,3}(\.\d{1,3}){3}$
+  ProxySecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+  ProxyPrivateIp:
+    Type: String
+    AllowedPattern: ^\d{1,3}(\.\d{1,3}){3}$
+  AllowedIp1:
+    Type: String
+    Description: IP công khai của người xem, luôn là /32
+    AllowedPattern: ^\d{1,3}(\.\d{1,3}){3}/32$
+  AllowedIp2:
+    Type: String
+    Default: ""
+    AllowedPattern: ^(\d{1,3}(\.\d{1,3}){3}/32)?$
+  PublicOrigin:
+    Type: String
+    Default: https://zenzy.dpdns.org
+    AllowedPattern: ^https://[a-z0-9.-]+$
+  BasePath:
+    Type: String
+    Default: /movie/private/duck/watch
+    AllowedPattern: ^(/[a-z0-9-]+)+$
+  AllowWeakPasswords:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: Amazon Linux 2023 arm64. deploy.ps1 chọn một lần rồi giữ nguyên, vì đổi AMI là tạo lại server.
+  Repository:
+    Type: String
+    Default: WhooDuck1810/RapNha
+  ImagePrefix:
+    Type: String
+    Default: ghcr.io/whooduck1810/rapnha
+  Version:
+    Type: String
+    Description: Commit đầy đủ trên nhánh chính, cũng là tag của image. Chỉ dùng cho lần cài đầu tiên.
+    AllowedPattern: ^[0-9a-f]{40}$
+  BudgetEmail:
+    Type: String
+    NoEcho: true
+  BudgetUsd:
+    Type: Number
+    Default: 5
+
+Conditions:
+  HasSecondIp: !Not [!Equals [!Ref AllowedIp2, ""]]
+
+Resources:
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: RapNha, only the outer proxy and the listed viewers
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref ProxySecurityGroupId, Description: HTTP from the outer proxy }
+        - { IpProtocol: udp, FromPort: 7882, ToPort: 7882, CidrIp: !Ref AllowedIp1, Description: Call media }
+        - { IpProtocol: tcp, FromPort: 7881, ToPort: 7881, CidrIp: !Ref AllowedIp1, Description: Call media when UDP is blocked }
+        - !If
+          - HasSecondIp
+          - { IpProtocol: udp, FromPort: 7882, ToPort: 7882, CidrIp: !Ref AllowedIp2, Description: Call media }
+          - !Ref AWS::NoValue
+        - !If
+          - HasSecondIp
+          - { IpProtocol: tcp, FromPort: 7881, ToPort: 7881, CidrIp: !Ref AllowedIp2, Description: Call media when UDP is blocked }
+          - !Ref AWS::NoValue
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: Packages images SSM and the YouTube API }
+        - { IpProtocol: udp, FromPort: 1024, ToPort: 65535, CidrIp: !Ref AllowedIp1, Description: Call media }
+        - !If
+          - HasSecondIp
+          - { IpProtocol: udp, FromPort: 1024, ToPort: 65535, CidrIp: !Ref AllowedIp2, Description: Call media }
+          - !Ref AWS::NoValue
+      Tags:
+        - { Key: Name, Value: rapnha }
+        - { Key: app, Value: rapnha }
+
+  # Server đọc danh sách này mỗi lần bật, và khi chạy allow-ips.ps1
+  AllowedIpsParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /rapnha/allowed-ips
+      Type: String
+      Value: !If [HasSecondIp, !Sub "${AllowedIp1},${AllowedIp2}", !Ref AllowedIp1]
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: rapnha
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Session Manager và Run Command, thay cho SSH. Các action này không giới hạn theo resource được.
+              - Effect: Allow
+                Action:
+                  - ssm:UpdateInstanceInformation
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                  - ec2messages:AcknowledgeMessage
+                  - ec2messages:DeleteMessage
+                  - ec2messages:FailMessage
+                  - ec2messages:GetEndpoint
+                  - ec2messages:GetMessages
+                  - ec2messages:SendReply
+                Resource: "*"
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/rapnha/*
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: AllowedIpsParameter
+    Properties:
+      InstanceType: t4g.small
+      ImageId: !Ref AmiId
+      IamInstanceProfile: !Ref InstanceProfile
+      # Server tự tắt thì chỉ dừng, không bị xoá
+      InstanceInitiatedShutdownBehavior: stop
+      # t4g mặc định là unlimited, có thể tính thêm tiền khi CPU chạy lâu
+      CreditSpecification: { CPUCredits: standard }
+      MetadataOptions:
+        HttpTokens: required
+        # 1 chặng: container không lấy được quyền của server
+        HttpPutResponseHopLimit: 1
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          PrivateIpAddress: !Ref PrivateIp
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref SecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+      PropagateTagsToVolumeOnCreation: true
+      Tags:
+        - { Key: Name, Value: rapnha }
+        - { Key: app, Value: rapnha }
+      # Không có bí mật nào ở đây: ai đọc được cấu hình EC2 cũng đọc được user data.
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            set -euo pipefail
+            dnf install -y docker
+            mkdir -p /usr/local/lib/docker/cli-plugins /opt/rapnha
+            cd /usr/local/lib/docker/cli-plugins
+            curl -fsSL -o docker-compose https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64
+            echo "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce  docker-compose" | sha256sum -c -
+            chmod 755 docker-compose
+            systemctl enable --now docker
+
+            # Đệm cho những lúc RAM tăng đột ngột
+            fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+            echo "/swapfile none swap sw 0 0" >> /etc/fstab
+
+            cat > /opt/rapnha/config.env <<'END'
+            REPOSITORY=${Repository}
+            IMAGE_PREFIX=${ImagePrefix}
+            IMAGE_TAG=${Version}
+            BASE_PATH=${BasePath}
+            PUBLIC_ORIGIN=${PublicOrigin}
+            PUBLIC_URL=${PublicOrigin}${BasePath}
+            PUBLIC_WS_URL=wss://${PublicHost}${BasePath}
+            TRUSTED_PROXY=${ProxyPrivateIp}/32
+            ALLOW_WEAK_PASSWORDS=${AllowWeakPasswords}
+            SSM_PREFIX=/rapnha
+            AWS_REGION=${AWS::Region}
+            END
+
+            mkdir /tmp/rapnha && cd /tmp/rapnha
+            curl -fsSL https://codeload.github.com/${Repository}/tar.gz/${Version} | tar xz --strip-components=1
+            bash infra/server/rapnha install /tmp/rapnha
+            systemctl enable --now rapnha-tick.timer rapnha-backup.timer
+            systemctl enable --now rapnha.service
+          - PublicHost: !Select [1, !Split ["https://", !Ref PublicOrigin]]
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: rapnha
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+        # Chỉ tính những thứ có tag app=rapnha. Phải bật tag "app" trong Billing > Cost allocation tags.
+        CostFilters:
+          TagKeyValue: ["user:app$rapnha"]
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+
+Outputs:
+  InstanceId:
+    Value: !Ref Instance
+  Url:
+    Value: !Sub ${PublicOrigin}${BasePath}/
+  ProxyLine:
+    Description: Dòng cần thêm vào Caddyfile của proxy
+    Value: !Sub import rapnha.caddy ${PrivateIp}:8080

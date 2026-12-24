@@ -1,0 +1,191 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tabs button[aria-pressed='true'] {
+  color: var(--text);
+  box-shadow: inset 0 -3px var(--marigold);
+}
+
+.tabs button:focus-visible,
+ol:focus-visible {
+  outline-offset: -3px;
+}
+
+ol {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 1rem;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.messages li + li {
+  margin-top: 0.75rem;
+}
+
+.messages p {
+  overflow-wrap: anywhere;
+}
+
+.seat {
+  margin-right: 0.25rem;
+  color: var(--marigold);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+.queue li:not(.empty) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.queue li + li {
+  margin-top: 0.75rem;
+}
+
+.queue img {
+  border-radius: 0.25rem;
+  object-fit: cover;
+}
+
+.queue p {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.queue a {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.queue strong {
+  display: block;
+  overflow: hidden;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-mark {
+  display: grid;
+  flex: none;
+  width: 96px;
+  height: 54px;
+  border-radius: 0.25rem;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  place-items: center;
+}
+
+.uploads {
+  align-self: start;
+  margin: 0 1rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.vote {
+  display: grid;
+  flex: none;
+  width: 2.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  place-items: center;
+}
+
+.vote.on {
+  background: var(--marigold);
+  color: var(--ground);
+}
+
+.results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem 0;
+  font-size: 0.875rem;
+}
+
+.link {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: var(--marigold);
+  text-decoration: underline;
+}
+
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 1rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.search-error {
+  padding: 0.5rem 1rem;
+  color: var(--ticket);
+  font-size: 0.8125rem;
+}
+
+form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+form button {
+  background: var(--marigold);
+  color: var(--ground);
+}
+
+/* Có thêm nút "Phát ngay" thì ô nhập chiếm một hàng riêng */
+.add {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.add:has(button + button) input {
+  flex: 1 1 100%;
+}

@@ -1,0 +1,62 @@
+@if (entered()) {
+  <div class="page">
+    <header>
+      <a class="brand" routerLink="/">RapNha</a>
+      <h1>{{ room.roomName() }}</h1>
+      @if (room.isHost()) {
+        <button
+          type="button"
+          [attr.aria-pressed]="room.locked()"
+          (click)="room.send({ type: 'setLock', locked: !room.locked() })"
+        >
+          {{ room.locked() ? 'Mở khoá điều khiển' : 'Khoá điều khiển' }}
+        </button>
+      } @else if (room.locked()) {
+        <span class="lock-note">Chủ phòng đang khoá điều khiển</span>
+      }
+      <button type="button" class="ticket" (click)="copyCode()">
+        <span class="code">{{ roomCode() }}</span>
+        <span class="hint" aria-live="polite">{{ copyLabel() }}</span>
+      </button>
+    </header>
+
+    <main class="stage">
+      <app-player (pickVideo)="sidePanel.pickVideo()" />
+      <app-seats />
+    </main>
+    <aside>
+      <app-side-panel #sidePanel />
+      <app-call-panel (left)="leave()" />
+    </aside>
+  </div>
+} @else {
+  <main class="door">
+    <a class="brand" routerLink="/">RapNha</a>
+    @if (room.status() === 'closed') {
+      <h1>Bạn không còn ở trong phòng</h1>
+      <p role="alert">{{ room.closedReason() }}</p>
+      <a routerLink="/">Về trang chủ</a>
+    } @else if (lookupError()) {
+      <h1>Không vào được phòng</h1>
+      <p role="alert">{{ lookupError() }}</p>
+      <a routerLink="/">Về trang chủ</a>
+    } @else if (room.status() === 'connecting') {
+      <p role="status">Đang vào phòng…</p>
+    } @else if (found(); as found) {
+      @if (found.freeSeat; as seat) {
+        <app-lobby
+          [code]="found.code"
+          [roomName]="found.name"
+          [seat]="seat"
+          [nickname]="nickname"
+          [watchOnly]="found.watchOnly"
+          (entered)="join($event)"
+        />
+      } @else {
+        <h1>{{ found.name }}</h1>
+        <p role="alert">Phòng đã đủ 6 người. Khi có người rời đi, bạn tải lại trang để vào.</p>
+        <a routerLink="/">Về trang chủ</a>
+      }
+    }
+  </main>
+}

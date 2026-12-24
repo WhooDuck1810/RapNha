@@ -1,0 +1,79 @@
+spring:
+  application:
+    name: rapnha
+  config:
+    # Đọc .env ở thư mục gốc của repo (nếu có). Biến môi trường thật vẫn được ưu tiên hơn.
+    import: "optional:file:${ENV_FILE:../.env}[.properties]"
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5433}/${DB_NAME:rapnha}
+    username: ${DB_USER:rapnha}
+    password: ${DB_PASSWORD:rapnha_dev}
+    hikari:
+      connection-timeout: 3000 # ms, để /api/health báo lỗi nhanh khi DB không phản hồi
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # schema do Flyway quản lý
+
+server:
+  address: ${BIND_ADDRESS:127.0.0.1}
+  servlet:
+    # Khi app nằm dưới một đường dẫn con, ví dụ /movie/private/duck/watch. Để trống nếu app ở gốc tên miền.
+    context-path: ${BASE_PATH:}
+    session:
+      # Chỉ dùng trong lúc chuyển sang Google và quay lại
+      timeout: 10m
+      cookie:
+        http-only: true
+        same-site: lax
+  port: ${BACKEND_PORT:8080}
+  # Lấy IP thật của người dùng từ X-Forwarded-For, nhưng mặc định chỉ tin proxy chạy trên chính máy này.
+  forward-headers-strategy: native
+  shutdown: graceful
+  tomcat:
+    remoteip:
+      internal-proxies: "${TRUSTED_PROXIES:127\\.\\d+\\.\\d+\\.\\d+|::1|0:0:0:0:0:0:0:1}"
+
+rapnha:
+  # Các địa chỉ web được phép mở WebSocket, cách nhau bằng dấu phẩy.
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}
+  # Chế độ riêng tư: chỉ hai tài khoản có mật khẩu dùng được app, không có khách và không có Google.
+  private-mode:
+    enabled: ${PRIVATE_MODE:false}
+    production: false
+    allow-weak-passwords: ${ALLOW_WEAK_PASSWORDS:false}
+    allowed-ips: ${ALLOWED_IPS:} # cách nhau bằng dấu phẩy, trống nghĩa là không giới hạn
+    local-accounts:
+      - name: ${LOCAL_ACCOUNT_1_NAME:}
+        password: ${LOCAL_ACCOUNT_1_PASSWORD:}
+      - name: ${LOCAL_ACCOUNT_2_NAME:}
+        password: ${LOCAL_ACCOUNT_2_PASSWORD:}
+  # Đăng nhập Google. Không có client id và secret thì app ẩn phần đăng nhập.
+  login:
+    public-url: ${PUBLIC_URL:http://localhost:4200}
+    google-client-id: ${GOOGLE_CLIENT_ID:}
+    google-client-secret: ${GOOGLE_CLIENT_SECRET:}
+    issuer-uri: ${LOGIN_ISSUER_URI:}
+    jwt-secret: ${JWT_SECRET:}
+  # Không có key thì app ẩn phần tìm kiếm, vẫn thêm video bằng link.
+  youtube:
+    api-url: ${YOUTUBE_API_URL:https://www.googleapis.com/youtube/v3}
+    api-key: ${YOUTUBE_API_KEY:}
+  # Video tải lên, convert bằng FFmpeg trong container nên cần Docker đang chạy.
+  upload:
+    enabled: ${UPLOAD_ENABLED:true}
+    dir: ${UPLOAD_DIR:../data}
+    max-file-size: ${UPLOAD_MAX_FILE_SIZE:2GB}
+    max-total-size: ${UPLOAD_MAX_TOTAL_SIZE:6GB}
+    min-free-space: ${UPLOAD_MIN_FREE_SPACE:4GB}
+    ffmpeg-image: ${FFMPEG_IMAGE:mwader/static-ffmpeg:8.1}
+    cpus: ${CONVERT_CPUS:0}
+    memory: ${CONVERT_MEMORY:3g}
+  # Thư mục trao đổi với script tự tắt server, xem AutoStop. Trống thì không dùng.
+  auto-stop:
+    dir: ${AUTO_STOP_DIR:}
+  livekit:
+    url: ${LIVEKIT_URL:ws://localhost:7880}
+    api-url: ${LIVEKIT_API_URL:http://127.0.0.1:7880}
+    api-key: ${LIVEKIT_API_KEY:devkey}
+    api-secret: ${LIVEKIT_API_SECRET:rapnha_dev_only_secret_0123456789abcdef}

@@ -1,0 +1,50 @@
+<ul aria-label="Ghế ngồi">
+  @for (seat of seats(); track seat.name) {
+    <li
+      [class.empty]="!seat.member"
+      [class.away]="seat.member && !seat.member.connected"
+      [class.speaking]="seat.speaking"
+    >
+      <div class="back">
+        @if (seat.member; as member) {
+          @if (seat.video; as video) {
+            <video [appVideoTrack]="video" [class.mirror]="seat.isMe" muted playsinline></video>
+          } @else {
+            <span class="initials" aria-hidden="true">{{ initials(member.nickname) }}</span>
+          }
+          @if (room.isHost() && !seat.isMe) {
+            <button
+              type="button"
+              [attr.aria-label]="'Mời ' + member.nickname + ' ra khỏi phòng'"
+              (click)="kick(member.id, member.nickname)"
+            >
+              Mời ra
+            </button>
+          }
+        }
+        @for (reaction of seat.reactions; track reaction.id) {
+          <span class="reaction" aria-hidden="true">{{ reaction.emoji }}</span>
+        }
+      </div>
+      <div class="label">
+        <span class="seat-name">{{ seat.name }}</span>
+        @if (seat.member; as member) {
+          <span class="nickname">{{ member.nickname }}</span>
+          <span class="note">
+            @if (!member.connected) {
+              Mất kết nối
+            } @else if (seat.inCall && !seat.micOn) {
+              Tắt mic
+            } @else if (member.host) {
+              Chủ phòng
+            } @else if (seat.isMe) {
+              Bạn
+            }
+          </span>
+        } @else {
+          <span class="nickname">Trống</span>
+        }
+      </div>
+    </li>
+  }
+</ul>

@@ -1,0 +1,8 @@
+# Hình và tiếng đi thẳng từ trình duyệt tới server qua đúng hai port: 7882/udp, và 7881/tcp khi mạng chặn UDP.
+port: 7880
+rtc:
+  udp_port: 7882
+  tcp_port: 7881
+  use_external_ip: false # địa chỉ công khai được đưa vào bằng --node-ip mỗi lần server bật
+logging:
+  level: warn

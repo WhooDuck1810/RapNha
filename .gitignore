@@ -1,0 +1,11 @@
+.env
+
+# Video người dùng tải lên
+/data/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# IP, email và id tài nguyên AWS của riêng bạn
+infra/aws/parameters.local.json

@@ -1,0 +1,7 @@
+# Những file này chạy trong Linux, nên luôn giữ LF kể cả khi checkout trên Windows
+infra/server/** text eol=lf
+infra/*.yaml text eol=lf
+infra/outer-proxy/** text eol=lf
+docker-compose.prod.yml text eol=lf
+**/Dockerfile text eol=lf
+**/Caddyfile text eol=lf

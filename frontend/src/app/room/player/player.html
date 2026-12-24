@@ -1,0 +1,132 @@
+<!-- Không đặt bất cứ thứ gì đè lên khung video, theo quy định của YouTube. -->
+<div class="frame" #frame></div>
+
+@if (error()) {
+  <div class="message" role="alert">
+    <p>{{ error() }} {{ othersNote() }}</p>
+    <button type="button" (click)="pickVideo.emit()">Chọn clip khác</button>
+    @if (youTubeUrl(); as url) {
+      <a [href]="url" target="_blank" rel="noopener">Mở trên YouTube</a>
+    }
+    @if (room.queue().length > 0) {
+      <button type="button" [disabled]="!room.canControl()" (click)="next()">
+        Phát clip tiếp theo
+      </button>
+    }
+  </div>
+} @else if (needsClick()) {
+  <div class="message" role="alert">
+    <p>Trình duyệt cần bạn bấm một lần để phát video có tiếng.</p>
+    <button type="button" (click)="startAfterClick()">Bắt đầu xem</button>
+  </div>
+} @else if (othersNote()) {
+  <div class="message" role="status">
+    <p>{{ othersNote() }}</p>
+    <button type="button" (click)="pickVideo.emit()">Chọn clip khác</button>
+  </div>
+}
+
+<div class="controls" role="group" aria-label="Điều khiển video">
+  <button
+    type="button"
+    class="primary"
+    [disabled]="!room.canControl()"
+    [attr.aria-label]="playing() ? 'Tạm dừng' : 'Phát'"
+    (click)="togglePlay()"
+  >
+    <app-icon [name]="playing() ? 'pause' : 'play'" />
+  </button>
+  <button
+    type="button"
+    title="Lùi 10 giây"
+    aria-label="Lùi 10 giây"
+    [disabled]="!room.canControl()"
+    (click)="rewind()"
+  >
+    <app-icon name="rewind" />
+  </button>
+
+  <div class="info">
+    <div class="titles">
+      <strong>{{ videoTitle() || room.roomName() }}</strong>
+      <span class="sync" role="status">{{ syncStatus() }}</span>
+    </div>
+    <div class="timeline">
+      <input
+        type="range"
+        min="0"
+        step="1"
+        aria-label="Vị trí video"
+        [max]="duration()"
+        [value]="shownPosition()"
+        [attr.aria-valuetext]="formatTime(shownPosition())"
+        [disabled]="!room.canControl() || duration() === 0"
+        #timeline
+        (input)="dragging.set(timeline.valueAsNumber)"
+        (change)="seekTo(timeline.valueAsNumber)"
+      />
+      <span class="time">{{ formatTime(shownPosition()) }} / {{ formatTime(duration()) }}</span>
+    </div>
+  </div>
+
+  <div class="small">
+    <button
+      type="button"
+      title="Video tiếp theo"
+      aria-label="Video tiếp theo"
+      [disabled]="!room.canControl() || room.queue().length === 0"
+      (click)="next()"
+    >
+      <app-icon name="next" />
+    </button>
+    <button
+      type="button"
+      title="Tiếng video"
+      [attr.aria-label]="muted() ? 'Bật tiếng video' : 'Tắt tiếng video'"
+      (click)="setMuted(!muted())"
+    >
+      <app-icon [name]="muted() ? 'speaker-off' : 'speaker'" />
+    </button>
+    <input
+      type="range"
+      class="volume"
+      min="0"
+      max="100"
+      aria-label="Âm lượng video"
+      [value]="muted() ? 0 : volume()"
+      #sound
+      (input)="setVolume(sound.valueAsNumber)"
+    />
+    @if (qualities().length) {
+      <select
+        class="quality"
+        title="Chất lượng"
+        aria-label="Chất lượng video"
+        #quality
+        (change)="setQuality(+quality.value)"
+      >
+        @for (choice of qualities(); track choice.id) {
+          <option [value]="choice.id" [selected]="choice.id === autoQuality">
+            {{ choice.label }}
+          </option>
+        }
+      </select>
+    }
+    <button type="button" title="Toàn màn hình" aria-label="Toàn màn hình" (click)="fullscreen()">
+      <app-icon name="fullscreen" />
+    </button>
+  </div>
+
+  <div class="reactions" role="group" aria-label="Reaction">
+    @for (choice of reactionChoices; track choice.emoji) {
+      <button
+        type="button"
+        [title]="choice.label"
+        [attr.aria-label]="choice.label"
+        (click)="room.send({ type: 'reaction', emoji: choice.emoji })"
+      >
+        {{ choice.emoji }}
+      </button>
+    }
+  </div>
+</div>
