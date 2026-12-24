@@ -28,9 +28,9 @@ public class RoomService {
 		String videoId = YouTubeLinkParser.parseVideoId(request.videoUrl())
 			.orElseThrow(InvalidVideoLinkException::new);
 		String name = (request.name() == null || request.name().isBlank()) ? DEFAULT_NAME : request.name().strip();
-		String hostToken = HostToken.generate();
+		String hostToken = SecretToken.generate();
 
-		Room room = rooms.save(new Room(unusedCode(), name, videoId, HostToken.hash(hostToken), clock.instant()));
+		Room room = rooms.save(new Room(unusedCode(), name, videoId, SecretToken.hash(hostToken), clock.instant()));
 		return new CreatedRoomResponse(room.getCode(), room.getName(), hostToken);
 	}
 

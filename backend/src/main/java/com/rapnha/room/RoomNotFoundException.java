@@ -1,9 +1,13 @@
 package com.rapnha.room;
 
-public class RoomNotFoundException extends RuntimeException {
+import com.rapnha.web.ApiException;
+
+import org.springframework.http.HttpStatus;
+
+public class RoomNotFoundException extends ApiException {
 
 	public RoomNotFoundException() {
-		super("Không tìm thấy phòng với mã vé này.");
+		super(HttpStatus.NOT_FOUND, "Không tìm thấy phòng với mã vé này.");
 	}
 
 }

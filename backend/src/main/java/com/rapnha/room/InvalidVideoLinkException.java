@@ -1,9 +1,13 @@
 package com.rapnha.room;
 
-public class InvalidVideoLinkException extends RuntimeException {
+import com.rapnha.web.ApiException;
+
+import org.springframework.http.HttpStatus;
+
+public class InvalidVideoLinkException extends ApiException {
 
 	public InvalidVideoLinkException() {
-		super("Đây không phải link video YouTube hợp lệ.");
+		super(HttpStatus.BAD_REQUEST, "Đây không phải link video YouTube hợp lệ.");
 	}
 
 }

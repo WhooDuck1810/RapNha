@@ -33,6 +33,17 @@ export class RoomStorage {
     sessionStorage.removeItem(`rapnha.seat.${code}`);
   }
 
+  /** Mã ngẫu nhiên của trình duyệt này. Server dùng nó để người bị mời ra không vào lại phòng. */
+  browserId(): string {
+    let id = localStorage.getItem('rapnha.browser');
+    if (!id) {
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('rapnha.browser', id);
+    }
+    return id;
+  }
+
   lastNickname(): string {
     return localStorage.getItem('rapnha.nickname') ?? '';
   }

@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.rapnha.call.CallService;
 import com.rapnha.ratelimit.ClientRateLimiter;
+import com.rapnha.ratelimit.ClientRateLimiter.Limit;
 import com.rapnha.room.RoomNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -136,7 +137,7 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 
 	/** Mỗi lần join cũng là một lần thử mã vé. Client bị đóng kết nối sẽ tự thử lại, mỗi lần chờ lâu hơn. */
 	private void requireJoinAllowed(ClientConnection connection) {
-		if (!rateLimiter.allowLookup(connection.remoteIp)) {
+		if (!rateLimiter.allow(Limit.FIND_ROOM, connection.remoteIp)) {
 			connection.close();
 			throw WatchException.of("RATE_LIMITED", "Bạn thử hơi nhiều lần, chờ một chút nhé.");
 		}

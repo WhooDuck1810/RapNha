@@ -23,6 +23,8 @@ export interface QueueItem {
   id: string;
   videoId: string;
   addedBy: string;
+  /** Id của những thành viên đã vote. Server đã xếp sẵn theo thứ tự phát. */
+  voters: string[];
 }
 
 export interface ChatEntry {
@@ -41,12 +43,20 @@ export interface Reaction {
 }
 
 export type ClientMessage =
-  | { type: 'join'; code: string; nickname: string; memberToken?: string; hostToken?: string }
+  | {
+      type: 'join';
+      code: string;
+      nickname: string;
+      memberToken?: string;
+      hostToken?: string;
+      browserId: string;
+    }
   | { type: 'ping'; clientTime: number }
   | { type: 'play' | 'pause' | 'next' | 'ended'; seq: number }
   | { type: 'seek'; seq: number; position: number }
   | { type: 'queueAdd'; url: string }
   | { type: 'queueRemove'; id: string }
+  | { type: 'vote'; id: string; up: boolean }
   | { type: 'chat'; text: string }
   | { type: 'reaction'; emoji: string }
   | { type: 'setLock'; locked: boolean }

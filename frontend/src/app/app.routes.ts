@@ -9,5 +9,9 @@ export const routes: Routes = [
     path: 'rap/:code',
     loadComponent: () => import('./room/room').then((m) => m.RoomPage),
   },
+  {
+    path: 'rieng-tu',
+    loadComponent: () => import('./privacy/privacy').then((m) => m.Privacy),
+  },
   { path: '**', redirectTo: '' },
 ];

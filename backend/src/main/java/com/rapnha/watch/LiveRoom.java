@@ -10,12 +10,12 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-import com.rapnha.room.HostToken;
+import com.rapnha.room.SecretToken;
 import com.rapnha.room.InvalidVideoLinkException;
 import com.rapnha.room.YouTubeLinkParser;
 
 /**
- * Trạng thái đang diễn ra của một phòng, chỉ nằm trong bộ nhớ. Mọi method public đều synchronized,
+ * Trạng thái đang diễn ra của một phòng, nằm trong bộ nhớ và được lưu định kỳ. Mọi method public đều synchronized,
  * nên các thay đổi (và thứ tự message gửi đi) trong một phòng luôn lần lượt.
  */
 public class LiveRoom {
@@ -34,7 +34,7 @@ public class LiveRoom {
 	/** Phòng trống bao lâu thì xoá trạng thái khỏi bộ nhớ. */
 	static final long EMPTY_ROOM_MILLIS = 6 * 60 * 60 * 1000L;
 
-	/** Khi đang phát, lưu lại định kỳ để biết backend còn sống tới lúc nào. */
+	/** Khi có người trong phòng, lưu lại định kỳ để biết backend còn sống tới lúc nào. */
 	static final long SAVE_INTERVAL_MILLIS = 10_000;
 
 	private final String name;
@@ -49,7 +49,8 @@ public class LiveRoom {
 
 	private final List<ChatEntry> chat = new ArrayList<>();
 
-	private final Set<String> kickedTokens = new HashSet<>();
+	/** Hash token ghế và hash mã trình duyệt của những người bị mời ra. */
+	private final Set<String> bans = new HashSet<>();
 
 	private Playback playback;
 
@@ -73,6 +74,9 @@ public class LiveRoom {
 		this.ended = saved.ended();
 		this.locked = saved.locked();
 		this.queue.addAll(saved.queue());
+		this.chat.addAll(saved.chat());
+		this.bans.addAll(saved.bans());
+		saved.members().forEach((member) -> this.members.add(Member.restore(member, now)));
 		this.emptySince = now;
 		this.lastSavedAt = now;
 	}
@@ -81,13 +85,17 @@ public class LiveRoom {
 
 	/** Trả về id của thành viên. Có memberToken hợp lệ thì lấy lại ghế cũ. */
 	public synchronized String join(ClientMessage.Join request, MessageSender connection, long now) {
-		if (request.memberToken() != null && kickedTokens.contains(request.memberToken())) {
+		boolean hasHostToken = SecretToken.matches(request.hostToken(), hostTokenHash);
+		String browserHash = request.browserId() != null ? SecretToken.hash(request.browserId()) : null;
+		// Chủ phòng thử mời ra một tab của chính mình thì không bị khoá ngoài phòng
+		if (isBanned(request.memberToken()) || (bans.contains(browserHash) && !hasHostToken)) {
 			throw kicked();
 		}
 		Member member = findByToken(request.memberToken());
 		boolean returning = member != null;
+		String token = returning ? request.memberToken() : SecretToken.generate();
 		if (!returning) {
-			member = new Member(randomId(), HostToken.generate(), findFreeSeat()
+			member = new Member(randomId(), SecretToken.hash(token), findFreeSeat()
 				.orElseThrow(() -> WatchException.fatal("ROOM_FULL", "Phòng đã đủ " + SEATS.size() + " người.")));
 			members.add(member);
 		}
@@ -96,16 +104,17 @@ public class LiveRoom {
 			member.connection.close();
 		}
 		member.connection = connection;
+		member.browserHash = browserHash;
 		member.nickname = request.nickname().strip();
-		if (HostToken.matches(request.hostToken(), hostTokenHash)) {
+		if (hasHostToken) {
 			claimHost(member, returning);
 		}
 		else {
 			member.host = false;
 		}
 
-		connection.send(new ServerMessage.Welcome(member.id, member.token, name, now, playback, memberViews(),
-				List.copyOf(queue), locked, List.copyOf(chat)));
+		connection.send(new ServerMessage.Welcome(member.id, token, name, now, playback, memberViews(),
+				playOrder(), locked, List.copyOf(chat)));
 		broadcastMembers();
 		return member.id;
 	}
@@ -141,6 +150,10 @@ public class LiveRoom {
 		return member.toView();
 	}
 
+	public synchronized boolean hasMember(String token) {
+		return findByToken(token) != null;
+	}
+
 	public synchronized Set<String> memberIds() {
 		return members.stream().map((m) -> m.id).collect(Collectors.toSet());
 	}
@@ -149,13 +162,14 @@ public class LiveRoom {
 
 	/** Trả về trạng thái cần lưu, hoặc rỗng nếu không có gì mới. */
 	public synchronized Optional<RoomSnapshot> takeUnsavedState(long now) {
-		boolean due = playback.playing() && now - lastSavedAt >= SAVE_INTERVAL_MILLIS;
+		boolean due = members.stream().anyMatch(Member::isConnected) && now - lastSavedAt >= SAVE_INTERVAL_MILLIS;
 		if (!changedSinceSave && !due) {
 			return Optional.empty();
 		}
 		changedSinceSave = false;
 		lastSavedAt = now;
-		return Optional.of(new RoomSnapshot(playback, ended, locked, List.copyOf(queue)));
+		return Optional.of(new RoomSnapshot(playback, ended, locked, List.copyOf(queue),
+				members.stream().map(Member::toSaved).toList(), List.copyOf(chat), Set.copyOf(bans)));
 	}
 
 	/** Gọi khi lưu thất bại, để lần sau thử lại. */
@@ -188,6 +202,7 @@ public class LiveRoom {
 			case ClientMessage.Ended m -> control(member, m.seq(), () -> onEnded(now));
 			case ClientMessage.QueueAdd m -> addToQueue(member, m.url(), now);
 			case ClientMessage.QueueRemove m -> removeFromQueue(m.id());
+			case ClientMessage.Vote m -> vote(member, m.id(), m.up());
 			case ClientMessage.Chat m -> postChat(member, m.text(), now);
 			case ClientMessage.Reaction m -> react(member, m.emoji());
 			case ClientMessage.SetLock m -> {
@@ -226,7 +241,8 @@ public class LiveRoom {
 	}
 
 	private void playNext(long now) {
-		QueueItem item = queue.removeFirst();
+		QueueItem item = playOrder().getFirst();
+		queue.remove(item);
 		updatePlayback(playback.nextVideo(item.videoId(), now));
 		broadcastQueue();
 	}
@@ -256,7 +272,7 @@ public class LiveRoom {
 		if (queue.size() >= MAX_QUEUE) {
 			throw WatchException.of("QUEUE_FULL", "Hàng đợi tối đa " + MAX_QUEUE + " video.");
 		}
-		queue.add(new QueueItem(randomId(), videoId, member.nickname));
+		queue.add(new QueueItem(randomId(), videoId, member.nickname, Set.of()));
 		if (ended) {
 			playNext(now);
 		}
@@ -271,12 +287,25 @@ public class LiveRoom {
 		}
 	}
 
+	private void vote(Member member, String id, boolean up) {
+		queue.replaceAll((item) -> item.id().equals(id) ? item.withVote(member.id, up) : item);
+		broadcastQueue();
+	}
+
+	/** Nhiều vote hơn phát trước; bằng vote thì theo thứ tự thêm vào (sorted() giữ nguyên thứ tự cũ). */
+	private List<QueueItem> playOrder() {
+		return queue.stream()
+			.sorted(Comparator.comparingInt((QueueItem item) -> item.voters().size()).reversed())
+			.toList();
+	}
+
 	private void postChat(Member member, String text, long now) {
 		ChatEntry entry = new ChatEntry(randomId(), member.id, member.seat, member.nickname, text.strip(), now);
 		chat.add(entry);
 		if (chat.size() > MAX_CHAT_HISTORY) {
 			chat.removeFirst();
 		}
+		changedSinceSave = true;
 		broadcast(new ServerMessage.ChatPosted(entry));
 	}
 
@@ -293,7 +322,10 @@ public class LiveRoom {
 		if (target == null || target == host) {
 			return;
 		}
-		kickedTokens.add(target.token);
+		bans.add(target.tokenHash);
+		if (target.browserHash != null) {
+			bans.add(target.browserHash);
+		}
 		MessageSender connection = target.connection;
 		removeMember(target, now);
 		if (connection != null) {
@@ -305,11 +337,15 @@ public class LiveRoom {
 	private void removeMember(Member member, long now) {
 		members.remove(member);
 		onSeatLost.accept(member.id);
+		if (queue.stream().anyMatch((item) -> item.voters().contains(member.id))) {
+			// Vào lại sẽ có id mới, nên bỏ phiếu cũ để không ai vote được hai lần
+			queue.replaceAll((item) -> item.withVote(member.id, false));
+			broadcastQueue();
+		}
 		broadcastMembers();
 		if (members.isEmpty()) {
 			emptySince = now;
 			playback = playback.pause(now);
-			changedSinceSave = true;
 		}
 	}
 
@@ -333,8 +369,12 @@ public class LiveRoom {
 		}
 	}
 
+	private boolean isBanned(String token) {
+		return token != null && bans.contains(SecretToken.hash(token));
+	}
+
 	private Member findByToken(String token) {
-		return members.stream().filter((m) -> m.token.equals(token)).findFirst().orElse(null);
+		return members.stream().filter((m) -> m.hasToken(token)).findFirst().orElse(null);
 	}
 
 	private Member findById(String id) {
@@ -346,12 +386,13 @@ public class LiveRoom {
 	}
 
 	private void broadcastMembers() {
+		changedSinceSave = true;
 		broadcast(new ServerMessage.MembersChanged(memberViews()));
 	}
 
 	private void broadcastQueue() {
 		changedSinceSave = true;
-		broadcast(new ServerMessage.QueueChanged(List.copyOf(queue)));
+		broadcast(new ServerMessage.QueueChanged(playOrder()));
 	}
 
 	private void broadcast(ServerMessage message) {

@@ -1,6 +1,15 @@
 import { Injectable, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
-import type { Participant, RemoteTrack, Room, VideoTrack } from 'livekit-client';
+import type {
+  Participant,
+  RemoteTrack,
+  RemoteTrackPublication,
+  Room,
+  TrackPublishOptions,
+  VideoCaptureOptions,
+  VideoTrack,
+} from 'livekit-client';
 import { RoomSocket } from '../room-socket';
+import { ViewingSettings } from '../viewing-settings';
 import { DeviceKind, MediaSettings, mediaErrorMessage } from './media-settings';
 
 type LiveKit = typeof import('livekit-client');
@@ -12,6 +21,7 @@ export type CallState = 'idle' | 'connecting' | 'connected' | 'reconnecting';
 export class Call implements OnDestroy {
   private readonly socket = inject(RoomSocket);
   private readonly settings = inject(MediaSettings);
+  private readonly viewing = inject(ViewingSettings);
 
   readonly state = signal<CallState>('idle');
   readonly error = signal('');
@@ -26,6 +36,13 @@ export class Call implements OnDestroy {
 
   readonly micOn = computed(() => this.mics().get(this.socket.memberId()) ?? false);
   readonly cameraOn = computed(() => this.videos().has(this.socket.memberId()));
+
+  /** Có người khác đang nói, và mình đang nghe được họ. */
+  readonly othersSpeaking = computed(
+    () =>
+      this.speakerOn() &&
+      [...this.speaking()].some((memberId) => memberId !== this.socket.memberId()),
+  );
 
   private liveKit?: LiveKit;
   private room?: Room;
@@ -42,6 +59,11 @@ export class Call implements OnDestroy {
           void this.rejoin();
         }
       });
+    });
+
+    effect(() => {
+      this.viewing.lowPower();
+      untracked(() => void this.applyLowPower());
     });
   }
 
@@ -80,6 +102,7 @@ export class Call implements OnDestroy {
       return;
     }
     this.state.set('connected');
+    this.receiveVideos();
     this.refresh();
     if (this.settings.startWithMic()) {
       await this.setMic(true);
@@ -148,6 +171,29 @@ export class Call implements OnDestroy {
     await this.join();
   }
 
+  /** Đổi chế độ khi đang gọi: ngừng nhận webcam của người khác, và gửi lại webcam của mình ở mức mới. */
+  private async applyLowPower(): Promise<void> {
+    this.receiveVideos();
+    this.refresh();
+    const camera = this.room?.localParticipant.getTrackPublication(
+      this.liveKit!.Track.Source.Camera,
+    );
+    if (camera?.track && !camera.isMuted) {
+      await this.room?.localParticipant.unpublishTrack(camera.track);
+      await this.setCamera(true);
+    }
+  }
+
+  private receiveVideos(): void {
+    this.room?.remoteParticipants.forEach((participant) =>
+      participant.videoTrackPublications.forEach((publication) => this.receiveVideo(publication)),
+    );
+  }
+
+  private receiveVideo(publication: RemoteTrackPublication): void {
+    publication.setSubscribed(!this.viewing.lowPower());
+  }
+
   private async setMic(on: boolean): Promise<void> {
     this.error.set('');
     this.settings.startWithMic.set(on);
@@ -164,7 +210,11 @@ export class Call implements OnDestroy {
     this.error.set('');
     this.settings.startWithCamera.set(on);
     try {
-      await this.room?.localParticipant.setCameraEnabled(on);
+      await this.room?.localParticipant.setCameraEnabled(
+        on,
+        this.cameraCapture(),
+        this.cameraPublish(),
+      );
     } catch (error) {
       this.error.set(mediaErrorMessage(error, 'camera'));
     }
@@ -172,16 +222,32 @@ export class Call implements OnDestroy {
     void this.settings.refreshDevices();
   }
 
-  private createRoom({ Room, RoomEvent, VideoPreset }: LiveKit): Room {
+  /** Thông số thấp để máy yếu vẫn vừa xem video vừa gọi được. */
+  private cameraCapture(): VideoCaptureOptions {
+    return {
+      deviceId: this.settings.selected().videoinput || undefined,
+      resolution: this.viewing.lowPower()
+        ? { width: 320, height: 180, frameRate: 12 }
+        : { width: 640, height: 360, frameRate: 20 },
+    };
+  }
+
+  private cameraPublish(): TrackPublishOptions {
+    const { VideoPreset } = this.liveKit!;
+    return this.viewing.lowPower()
+      ? { simulcast: false, videoEncoding: { maxBitrate: 120_000, maxFramerate: 12 } }
+      : {
+          simulcast: true,
+          videoEncoding: { maxBitrate: 400_000, maxFramerate: 20 },
+          videoSimulcastLayers: [new VideoPreset(320, 180, 120_000, 15)],
+        };
+  }
+
+  private createRoom({ ParticipantEvent, Room, RoomEvent }: LiveKit): Room {
     const selected = this.settings.selected();
-    // Thông số thấp để máy yếu vẫn vừa xem video vừa gọi được.
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
-      videoCaptureDefaults: {
-        deviceId: selected.videoinput || undefined,
-        resolution: { width: 640, height: 360, frameRate: 20 },
-      },
       audioCaptureDefaults: {
         deviceId: selected.audioinput || undefined,
         echoCancellation: true,
@@ -190,9 +256,6 @@ export class Call implements OnDestroy {
       },
       audioOutput: { deviceId: selected.audiooutput || undefined },
       publishDefaults: {
-        simulcast: true,
-        videoEncoding: { maxBitrate: 400_000, maxFramerate: 20 },
-        videoSimulcastLayers: [new VideoPreset(320, 180, 120_000, 15)],
         // Nhả mic thật sự khi tắt, để đèn báo của trình duyệt cũng tắt theo.
         stopMicTrackOnMute: true,
       },
@@ -208,6 +271,11 @@ export class Call implements OnDestroy {
     room
       .on(RoomEvent.ParticipantConnected, refresh)
       .on(RoomEvent.ParticipantDisconnected, refresh)
+      .on(RoomEvent.TrackPublished, (publication) => {
+        if (publication.kind === 'video') {
+          this.receiveVideo(publication);
+        }
+      })
       .on(RoomEvent.TrackMuted, refresh)
       .on(RoomEvent.TrackUnmuted, refresh)
       .on(RoomEvent.LocalTrackPublished, refresh)
@@ -245,6 +313,9 @@ export class Call implements OnDestroy {
           }
         }),
       );
+    room.localParticipant.on(ParticipantEvent.LocalTrackCpuConstrained, () =>
+      this.viewing.reportStruggling(),
+    );
     return room;
   }
 
@@ -269,7 +340,9 @@ export class Call implements OnDestroy {
     const people: Participant[] = [room.localParticipant, ...room.remoteParticipants.values()];
     for (const person of people) {
       const camera = person.getTrackPublication(Camera);
-      if (camera?.videoTrack && !camera.isMuted) {
+      // Webcam người khác biến mất ngay khi bật tiết kiệm, không chờ server xác nhận
+      const hidden = person !== room.localParticipant && this.viewing.lowPower();
+      if (camera?.videoTrack && !camera.isMuted && !hidden) {
         videos.set(person.identity, camera.videoTrack);
       }
       const mic = person.getTrackPublication(Microphone);

@@ -31,41 +31,87 @@
     <button type="submit">Gửi</button>
   </form>
 } @else {
-  <ol class="queue" tabindex="0" aria-label="Video đang chờ">
-    @for (item of room.queue(); track item.id; let i = $index) {
-      <li>
-        <img [src]="thumbnail(item.videoId)" alt="" width="96" height="54" />
-        <div>
-          <a
-            [href]="'https://www.youtube.com/watch?v=' + item.videoId"
-            target="_blank"
-            rel="noopener"
-            >Video {{ i + 1 }}</a
+  @if (results(); as videos) {
+    <div class="results-head">
+      <strong>Kết quả từ YouTube</strong>
+      <button type="button" class="link" (click)="closeResults()">Về hàng đợi</button>
+    </div>
+    <ol class="queue" tabindex="0" aria-label="Kết quả từ YouTube">
+      @for (video of videos; track video.videoId) {
+        <li>
+          <img [src]="thumbnail(video.videoId)" alt="" width="96" height="54" />
+          <div>
+            <a [href]="watchUrl(video.videoId)" target="_blank" rel="noopener">{{ video.title }}</a>
+            <p>{{ video.channel }}</p>
+          </div>
+          <button type="button" [attr.aria-label]="'Thêm ' + video.title" (click)="add(video)">
+            Thêm
+          </button>
+        </li>
+      } @empty {
+        <li class="empty">YouTube không tìm thấy video nào. Bạn thử từ khoá khác nhé.</li>
+      }
+    </ol>
+    <p class="legal">
+      <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener"
+        >Điều khoản YouTube</a
+      >
+      <a href="https://policies.google.com/privacy" target="_blank" rel="noopener"
+        >Quyền riêng tư của Google</a
+      >
+      <a routerLink="/rieng-tu" target="_blank">Quyền riêng tư của RapNha</a>
+    </p>
+  } @else {
+    <ol class="queue" tabindex="0" aria-label="Video đang chờ">
+      @for (item of room.queue(); track item.id; let i = $index) {
+        <li>
+          <button
+            type="button"
+            class="vote"
+            [class.on]="voted(item)"
+            [attr.aria-pressed]="voted(item)"
+            [attr.aria-label]="'Vote cho ' + title(item, i) + ', đang có ' + item.voters.length"
+            (click)="room.send({ type: 'vote', id: item.id, up: !voted(item) })"
           >
-          <p>{{ item.addedBy }} thêm</p>
-        </div>
-        <button
-          type="button"
-          [attr.aria-label]="'Bỏ video ' + (i + 1)"
-          (click)="room.send({ type: 'queueRemove', id: item.id })"
-        >
-          Bỏ
-        </button>
-      </li>
-    } @empty {
-      <li class="empty">Hàng đợi đang trống. Dán link YouTube ở dưới để thêm.</li>
-    }
-  </ol>
-  <form (submit)="addVideo($event, urlInput)">
+            <span aria-hidden="true">▲</span>{{ item.voters.length }}
+          </button>
+          <img [src]="thumbnail(item.videoId)" alt="" width="96" height="54" />
+          <div>
+            <a [href]="watchUrl(item.videoId)" target="_blank" rel="noopener">{{
+              title(item, i)
+            }}</a>
+            <p>{{ item.addedBy }} thêm</p>
+          </div>
+          <button
+            type="button"
+            [attr.aria-label]="'Bỏ ' + title(item, i)"
+            (click)="room.send({ type: 'queueRemove', id: item.id })"
+          >
+            Bỏ
+          </button>
+        </li>
+      } @empty {
+        <li class="empty">
+          Hàng đợi đang trống. {{ features().youTubeSearch ? 'Tìm video hoặc dán' : 'Dán' }} link
+          YouTube ở dưới để thêm. Video nhiều vote nhất phát trước.
+        </li>
+      }
+    </ol>
+  }
+  @if (searchError()) {
+    <p class="search-error" role="alert">{{ searchError() }}</p>
+  }
+  <form (submit)="addOrSearch($event, urlInput)">
     <input
       #urlInput
       type="text"
-      inputmode="url"
       maxlength="500"
       autocomplete="off"
-      aria-label="Link YouTube"
-      placeholder="Link YouTube"
+      [attr.aria-label]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
+      [placeholder]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
     />
-    <button type="submit">Thêm</button>
+    <button type="submit" [disabled]="searching()">
+      {{ searching() ? 'Đang tìm' : features().youTubeSearch ? 'Tìm' : 'Thêm' }}
+    </button>
   </form>
 }

@@ -165,7 +165,27 @@ class WatchRoomIntegrationTest {
 			assertThat(saved.playback().seq()).isEqualTo(2);
 			assertThat(saved.playback().position()).isBetween(42.5, 44.0);
 			assertThat(saved.queue()).extracting(QueueItem::videoId).containsExactly("dQw4w9WgXcQ");
+			assertThat(saved.members()).extracting(SavedMember::nickname).containsExactly("An");
 		}
+	}
+
+	@Test
+	void searchIsOnlyForMembersAndHiddenWithoutAKey() throws Exception {
+		String code = createRoom("https://youtu.be/M7lc1UVf-VE").get("code").asString();
+		assertThat(http(HttpRequest.newBuilder(uri("http", "/api/features")).build()).body())
+			.contains("\"youTubeSearch\":false");
+		try (Client an = connect(ORIGIN)) {
+			an.send(Map.of("type", "join", "code", code, "nickname", "An"));
+			String token = an.await("welcome").get("memberToken").asString();
+			assertThat(search(code, token).statusCode()).isEqualTo(404);
+			assertThat(search(code, "token-sai").statusCode()).isEqualTo(403);
+		}
+	}
+
+	private HttpResponse<String> search(String code, String memberToken) throws Exception {
+		return http(HttpRequest.newBuilder(uri("http", "/api/rooms/" + code + "/youtube/search?q=phim"))
+			.header("X-Member-Token", memberToken)
+			.build());
 	}
 
 	@Test

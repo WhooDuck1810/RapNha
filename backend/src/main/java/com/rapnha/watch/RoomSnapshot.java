@@ -1,15 +1,26 @@
 package com.rapnha.watch;
 
 import java.util.List;
+import java.util.Set;
 
-/** Phần trạng thái phòng được lưu xuống database. */
-public record RoomSnapshot(Playback playback, boolean ended, boolean locked, List<QueueItem> queue) {
+/**
+ * Phần trạng thái phòng được lưu xuống database.
+ *
+ * @param queue theo thứ tự thêm vào; thứ tự phát còn phụ thuộc số vote
+ * @param bans những người đã bị mời ra, xem {@link LiveRoom}
+ */
+public record RoomSnapshot(Playback playback, boolean ended, boolean locked, List<QueueItem> queue,
+		List<SavedMember> members, List<ChatEntry> chat, Set<String> bans) {
 
 	/** Backend tắt lâu hơn mức này thì phòng được dừng lại thay vì coi như vẫn đang phát. */
 	static final long MAX_RESTART_MILLIS = 60_000;
 
+	/** Backend tắt lâu hơn mức này thì coi như mọi người đã về, ghế được trả lại. */
+	static final long MAX_SEAT_RESTART_MILLIS = 10 * 60_000;
+
 	public static RoomSnapshot initial(String videoId, long now) {
-		return new RoomSnapshot(Playback.paused(videoId, 1, now), false, false, List.of());
+		return new RoomSnapshot(Playback.paused(videoId, 1, now), false, false, List.of(), List.of(), List.of(),
+				Set.of());
 	}
 
 	/**
@@ -17,11 +28,13 @@ public record RoomSnapshot(Playback playback, boolean ended, boolean locked, Lis
 	 * dừng ở vị trí của lần lưu cuối.
 	 */
 	RoomSnapshot resume(long savedAt, long now) {
-		if (!playback.playing() || now - savedAt <= MAX_RESTART_MILLIS) {
-			return this;
+		long downtime = now - savedAt;
+		Playback resumed = playback;
+		if (playback.playing() && downtime > MAX_RESTART_MILLIS) {
+			resumed = new Playback(playback.videoId(), playback.seq(), playback.positionAt(savedAt), false, now);
 		}
-		Playback paused = new Playback(playback.videoId(), playback.seq(), playback.positionAt(savedAt), false, now);
-		return new RoomSnapshot(paused, ended, locked, queue);
+		List<SavedMember> seated = downtime > MAX_SEAT_RESTART_MILLIS ? List.of() : members;
+		return new RoomSnapshot(resumed, ended, locked, queue, seated, chat, bans);
 	}
 
 }

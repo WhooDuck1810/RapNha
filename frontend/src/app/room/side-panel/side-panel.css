@@ -59,8 +59,7 @@ ol {
 }
 
 .queue li:not(.empty) {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: 0.75rem;
 }
@@ -80,6 +79,66 @@ ol {
   font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.queue li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.queue a {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.vote {
+  display: grid;
+  flex: none;
+  width: 2.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  place-items: center;
+}
+
+.vote.on {
+  background: var(--marigold);
+  color: var(--ground);
+}
+
+.results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem 0;
+  font-size: 0.875rem;
+}
+
+.link {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: var(--marigold);
+  text-decoration: underline;
+}
+
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 1rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.search-error {
+  padding: 0.5rem 1rem;
+  color: var(--ticket);
+  font-size: 0.8125rem;
 }
 
 form {

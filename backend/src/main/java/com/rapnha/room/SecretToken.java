@@ -7,12 +7,12 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
 
-/** Token bí mật chứng minh ai là chủ phòng. Database chỉ lưu bản hash. */
-public final class HostToken {
+/** Token bí mật ngẫu nhiên, ví dụ để chứng minh ai là chủ phòng. Database chỉ lưu bản hash. */
+public final class SecretToken {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
-	private HostToken() {
+	private SecretToken() {
 	}
 
 	public static String generate() {

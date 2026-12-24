@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Size;
 		@JsonSubTypes.Type(value = ClientMessage.Ended.class, name = "ended"),
 		@JsonSubTypes.Type(value = ClientMessage.QueueAdd.class, name = "queueAdd"),
 		@JsonSubTypes.Type(value = ClientMessage.QueueRemove.class, name = "queueRemove"),
+		@JsonSubTypes.Type(value = ClientMessage.Vote.class, name = "vote"),
 		@JsonSubTypes.Type(value = ClientMessage.Chat.class, name = "chat"),
 		@JsonSubTypes.Type(value = ClientMessage.Reaction.class, name = "reaction"),
 		@JsonSubTypes.Type(value = ClientMessage.SetLock.class, name = "setLock"),
@@ -29,7 +30,8 @@ public sealed interface ClientMessage {
 	record Join(@NotBlank @Size(max = 10) String code,
 			@NotBlank(message = "Bạn chưa nhập tên.") @Size(max = 24,
 					message = "Tên tối đa 24 ký tự.") String nickname,
-			@Size(max = 100) String memberToken, @Size(max = 100) String hostToken) implements ClientMessage {
+			@Size(max = 100) String memberToken, @Size(max = 100) String hostToken,
+			@Size(max = 100) String browserId) implements ClientMessage {
 	}
 
 	record Ping(double clientTime) implements ClientMessage {
@@ -55,6 +57,9 @@ public sealed interface ClientMessage {
 	}
 
 	record QueueRemove(@NotBlank @Size(max = 40) String id) implements ClientMessage {
+	}
+
+	record Vote(@NotBlank @Size(max = 40) String id, boolean up) implements ClientMessage {
 	}
 
 	record Chat(@NotBlank(message = "Tin nhắn đang trống.") @Size(max = 300,

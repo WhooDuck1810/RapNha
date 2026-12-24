@@ -10,13 +10,17 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { Call } from '../call/call';
 import { Icon } from '../icon/icon';
 import { RoomSocket } from '../room-socket';
 import { Playback, REACTIONS } from '../room.models';
 import { DRIFT_THRESHOLD_SECONDS, DriftCorrector, expectedPosition } from '../sync/drift';
+import { ViewingSettings } from '../viewing-settings';
+import { Ducker } from './ducker';
 import { PlayerState, loadYouTubeApi, playerErrorMessage } from './youtube-api';
 
 const TICK_MS = 500;
+const DUCK_STEP_MS = 60;
 const REWIND_SECONDS = 10;
 /** Sau khi app ra lệnh cho player, bỏ qua event của player trong khoảng này. */
 const QUIET_AFTER_COMMAND_MS = 1_000;
@@ -37,6 +41,8 @@ type TitledPlayer = { getVideoData?: () => { title?: string } };
 })
 export class Player {
   protected readonly room = inject(RoomSocket);
+  private readonly call = inject(Call);
+  private readonly viewing = inject(ViewingSettings);
   protected readonly reactionChoices = REACTIONS;
 
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
@@ -82,6 +88,11 @@ export class Player {
   private quietUntil = 0;
   private waitingToPlaySince = 0;
   private readonly corrector = new DriftCorrector();
+  private readonly ducker = new Ducker();
+  /** Hệ số giảm tiếng hiện tại; âm lượng người dùng chọn không bị thay đổi. */
+  private duckGain = 1;
+  private sentVolume = -1;
+  private duckTimer?: ReturnType<typeof setInterval>;
 
   constructor() {
     const timer = setInterval(() => this.tick(), TICK_MS);
@@ -89,6 +100,7 @@ export class Player {
     inject(DestroyRef).onDestroy(() => {
       destroyed = true;
       clearInterval(timer);
+      clearInterval(this.duckTimer);
       this.player?.destroy();
     });
 
@@ -100,11 +112,39 @@ export class Player {
     });
 
     effect(() => {
+      this.call.othersSpeaking();
+      this.viewing.duckedGain();
+      untracked(() => this.startDucking());
+    });
+
+    effect(() => {
       const playback = this.room.playback();
       if (playback) {
         untracked(() => this.apply(playback));
       }
     });
+  }
+
+  /** Chạy tới khi tiếng phim đã trở lại như cũ rồi dừng, để không tốn CPU lúc không ai nói. */
+  private startDucking(): void {
+    this.duckTimer ??= setInterval(() => {
+      const speaking = this.call.othersSpeaking();
+      const target = this.viewing.duckedGain();
+      this.duckGain = this.ducker.step(speaking, target, performance.now());
+      this.applyVolume();
+      if (!speaking && this.duckGain === 1) {
+        clearInterval(this.duckTimer);
+        this.duckTimer = undefined;
+      }
+    }, DUCK_STEP_MS);
+  }
+
+  private applyVolume(): void {
+    const volume = Math.round(this.volume() * this.duckGain);
+    if (this.ready && volume !== this.sentVolume) {
+      this.sentVolume = volume;
+      this.player?.setVolume(volume);
+    }
   }
 
   // --- Nút bấm của người dùng ---
@@ -138,7 +178,7 @@ export class Player {
 
   protected setVolume(volume: number): void {
     this.volume.set(volume);
-    this.player?.setVolume(volume);
+    this.applyVolume();
     this.setMuted(volume === 0);
   }
 
@@ -192,7 +232,7 @@ export class Player {
       events: {
         onReady: () => {
           this.ready = true;
-          this.player?.setVolume(this.volume());
+          this.applyVolume();
           const playback = this.room.playback();
           if (playback) {
             this.apply(playback);

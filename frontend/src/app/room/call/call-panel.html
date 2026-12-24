@@ -17,6 +17,43 @@
         (picked)="call.selectDevice('audiooutput', $event)"
       />
     }
+    <div class="option">
+      <label>
+        <input
+          type="checkbox"
+          [checked]="viewing.duck()"
+          (change)="viewing.duck.set(!viewing.duck())"
+        />
+        Nhỏ tiếng phim khi có người nói
+      </label>
+      <select
+        #strength
+        aria-label="Mức giảm tiếng phim"
+        [disabled]="!viewing.duck()"
+        (change)="viewing.duckStrength.set(strengths[strength.selectedIndex].value)"
+      >
+        @for (choice of strengths; track choice.value) {
+          <option [selected]="choice.value === viewing.duckStrength()">{{ choice.label }}</option>
+        }
+      </select>
+    </div>
+    <div class="option">
+      <label>
+        <input
+          type="checkbox"
+          [checked]="viewing.lowPower()"
+          (change)="viewing.lowPower.set(!viewing.lowPower())"
+        />
+        Tiết kiệm cho máy yếu
+      </label>
+      <span class="note">Ẩn webcam người khác, gửi webcam nhẹ hơn</span>
+    </div>
+  </div>
+} @else if (viewing.suggestLowPower()) {
+  <div class="suggestion" role="status">
+    <span>Máy có vẻ hơi yếu. Bật chế độ tiết kiệm cho mượt hơn?</span>
+    <button type="button" class="link" (click)="viewing.lowPower.set(true)">Bật</button>
+    <button type="button" class="link" (click)="viewing.dismissSuggestion()">Để sau</button>
   </div>
 }
 
@@ -61,8 +98,8 @@
   </button>
   <button
     type="button"
-    title="Chọn thiết bị"
-    aria-label="Chọn thiết bị"
+    title="Cài đặt"
+    aria-label="Cài đặt"
     [attr.aria-expanded]="showSettings()"
     (click)="toggleSettings()"
   >

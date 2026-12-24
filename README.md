@@ -2,7 +2,7 @@
 
 Web app riêng tư để xem YouTube cùng bạn bè: đồng bộ video, chat, reaction và video call tối đa 6 người.
 
-Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng và video call.
+Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng, video call, vote video tiếp theo, tìm YouTube trong app, tự giảm tiếng phim khi có người nói và chế độ tiết kiệm cho máy yếu.
 
 ## Phòng xem hoạt động thế nào
 
@@ -10,7 +10,9 @@ Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 
 - Mỗi client ước lượng độ lệch đồng hồ với server bằng ping/pong, tự tính vị trí đúng, và chỉ seek khi lệch quá 0,4 giây.
 - Quyền chủ phòng đi theo token bí mật lưu trong trình duyệt của người tạo phòng, không theo tên. Mất kết nối thì ghế được giữ 60 giây.
 - Video đang xem, vị trí và hàng đợi được lưu vào PostgreSQL (trong vòng 1 giây sau mỗi thay đổi, và 10 giây một lần khi đang phát). Backend khởi động lại trong 60 giây thì phòng phát tiếp, lâu hơn thì dừng ở vị trí đã lưu.
-- Ghế, chat và danh sách người bị mời ra chỉ nằm trong bộ nhớ của backend, nên mất khi khởi động lại.
+- Ghế, 50 tin chat gần nhất, vote và danh sách người bị mời ra cũng được lưu. Ghế được giữ nếu backend tắt dưới 10 phút, sau đó mỗi người có 60 giây để nối lại. Chat được xoá khi phòng không hoạt động 30 ngày.
+- Người bị mời ra bị nhận diện bằng một mã ngẫu nhiên của trình duyệt. Mở tab mới hay đổi tên đều không vào lại được, nhưng cửa sổ ẩn danh hoặc trình duyệt khác thì server không nhận ra.
+- Mỗi người có một vote cho mỗi video trong hàng đợi. Nhiều vote phát trước, bằng nhau thì video thêm trước đứng trước.
 - Mỗi IP được tạo 5 phòng liên tiếp rồi 20 giây một phòng, và tra mã 20 lần liên tiếp rồi 2 giây một lần. Quá mức thì nhận HTTP 429.
 
 Code chính nằm ở `backend/src/main/java/com/rapnha/watch/LiveRoom.java` và `frontend/src/app/room/player/player.ts`.
@@ -23,6 +25,19 @@ Code chính nằm ở `backend/src/main/java/com/rapnha/watch/LiveRoom.java` và
 - Webcam gửi 360p, tối đa 20 fps, có simulcast, adaptive stream và dynacast để máy yếu vẫn xem video được.
 
 Code chính nằm ở `backend/src/main/java/com/rapnha/call/CallService.java` và `frontend/src/app/room/call/call.ts`.
+
+## Tìm YouTube trong app
+
+Trình duyệt gọi backend, backend gọi YouTube Data API v3, nên API key không bao giờ xuống trình duyệt. Chỉ người đang ngồi trong phòng mới tìm được, và kết quả được cache 1 giờ vì quota mặc định chỉ có 100 lượt tìm mỗi ngày. Dữ liệu của API chỉ nằm trong bộ nhớ, không ghi vào database.
+
+Để bật: tạo key ở Google Cloud Console (bật "YouTube Data API v3"), điền `YOUTUBE_API_KEY` trong `.env` rồi chạy lại backend. Không có key thì phần tìm tự ẩn.
+
+## Tuỳ chọn xem của từng người
+
+Hai tuỳ chọn này nằm trong nút cài đặt cạnh nút camera, chỉ áp dụng cho máy của người bật:
+
+- **Nhỏ tiếng phim khi có người nói:** dùng danh sách người đang nói của LiveKit và API âm lượng của player. Tiếng giảm trong 0,25 giây, giữ thêm 1,2 giây sau câu nói rồi tăng lại từ từ. Trên iPhone, YouTube không cho web chỉnh âm lượng nên tính năng này không có tác dụng.
+- **Tiết kiệm cho máy yếu:** không nhận webcam của người khác, gửi webcam 180p, tắt hiệu ứng. App chỉ gợi ý khi máy có vẻ yếu, không bao giờ tự bật.
 
 ## Công nghệ
 

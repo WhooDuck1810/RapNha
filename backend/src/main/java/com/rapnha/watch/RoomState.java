@@ -1,18 +1,16 @@
 package com.rapnha.watch;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "room_state")
@@ -42,10 +40,17 @@ class RoomState {
 	@Column(name = "saved_at")
 	private Instant savedAt;
 
-	@ElementCollection
-	@CollectionTable(name = "room_queue_item", joinColumns = @JoinColumn(name = "room_id"))
-	@OrderColumn(name = "sort_order")
-	private List<QueueItem> queue = new ArrayList<>();
+	@JdbcTypeCode(SqlTypes.JSON)
+	private List<QueueItem> queue;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	private List<SavedMember> members;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	private List<ChatEntry> chat;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	private Set<String> bans;
 
 	protected RoomState() {
 		// JPA cần constructor rỗng
@@ -65,15 +70,15 @@ class RoomState {
 		this.ended = snapshot.ended();
 		this.locked = snapshot.locked();
 		this.savedAt = Instant.ofEpochMilli(now);
-		if (!this.queue.equals(snapshot.queue())) {
-			this.queue.clear();
-			this.queue.addAll(snapshot.queue());
-		}
+		this.queue = snapshot.queue();
+		this.members = snapshot.members();
+		this.chat = snapshot.chat();
+		this.bans = snapshot.bans();
 	}
 
 	RoomSnapshot toSnapshot() {
 		Playback playback = new Playback(videoId, seq, position, playing, updatedAt.toEpochMilli());
-		return new RoomSnapshot(playback, ended, locked, List.copyOf(queue));
+		return new RoomSnapshot(playback, ended, locked, queue, members, chat, bans);
 	}
 
 	Instant getSavedAt() {

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.rapnha.room.HostToken;
+import com.rapnha.room.SecretToken;
 import org.junit.jupiter.api.Test;
 
 class LiveRoomTest {
@@ -15,11 +15,11 @@ class LiveRoomTest {
 
 	private static final String OTHER_LINK = "https://youtu.be/aqz-KE-bpKQ";
 
-	private final String hostToken = HostToken.generate();
+	private final String hostToken = SecretToken.generate();
 
 	private final List<String> seatsLost = new ArrayList<>();
 
-	private final LiveRoom room = new LiveRoom("Rạp nhà", HostToken.hash(hostToken), RoomSnapshot.initial(VIDEO, 0),
+	private final LiveRoom room = new LiveRoom("Rạp nhà", SecretToken.hash(hostToken), RoomSnapshot.initial(VIDEO, 0),
 			seatsLost::add, 0);
 
 	@Test
@@ -121,6 +121,59 @@ class LiveRoomTest {
 	}
 
 	@Test
+	void kickedBrowserStaysOutEvenAfterARestart() {
+		TestClient host = join("Chủ", null, hostToken, 0);
+		TestClient guest = joinFrom(room, "Khách", null, "trinh-duyet-1", 0);
+		room.handle(host.id, new ClientMessage.Kick(guest.id), 0);
+
+		assertWatchError("KICKED", () -> joinFrom(room, "Tên khác", null, "trinh-duyet-1", 0));
+		LiveRoom restarted = restart(100);
+		assertWatchError("KICKED", () -> joinFrom(restarted, "Tên khác", null, "trinh-duyet-1", 200));
+		assertThat(joinFrom(restarted, "Bạn mới", null, "trinh-duyet-2", 200).self().seat()).isEqualTo("A2");
+	}
+
+	@Test
+	void seatsAndChatSurviveARestart() {
+		TestClient an = join("An", 0);
+		TestClient binh = join("Bình", 0);
+		room.handle(binh.id, new ClientMessage.Chat("Chào"), 0);
+
+		LiveRoom restarted = restart(1_000);
+		assertThat(restarted.findFreeSeat()).contains("A3");
+		TestClient again = joinFrom(restarted, "Bình", binh.welcome().memberToken(), null, 2_000);
+		assertThat(again.id).isEqualTo(binh.id);
+		assertThat(again.self().seat()).isEqualTo("A2");
+		assertThat(again.welcome().chat()).extracting(ChatEntry::text).containsExactly("Chào");
+
+		// An không quay lại thì ghế được trả sau thời gian giữ ghế
+		restarted.releaseExpiredSeats(1_000 + LiveRoom.SEAT_HOLD_MILLIS);
+		assertThat(restarted.memberIds()).containsExactly(binh.id).doesNotContain(an.id);
+	}
+
+	@Test
+	void votesDecideTheOrderAndEachMemberVotesOnce() {
+		TestClient an = join("An", 0);
+		TestClient binh = join("Bình", 0);
+		for (int i = 0; i < 3; i++) {
+			room.handle(an.id, new ClientMessage.QueueAdd(OTHER_LINK), 0);
+		}
+		List<String> ids = queueIds(an);
+
+		room.handle(an.id, new ClientMessage.Vote(ids.get(2), true), 0);
+		room.handle(an.id, new ClientMessage.Vote(ids.get(2), true), 0);
+		assertThat(an.last(ServerMessage.QueueChanged.class).queue().getFirst().voters()).containsExactly(an.id);
+		room.handle(binh.id, new ClientMessage.Vote(ids.get(1), true), 0);
+		// Bằng phiếu thì video thêm trước đứng trước
+		assertThat(queueIds(an)).containsExactly(ids.get(1), ids.get(2), ids.get(0));
+
+		room.handle(binh.id, new ClientMessage.Leave(), 0);
+		assertThat(queueIds(an)).containsExactly(ids.get(2), ids.get(0), ids.get(1));
+
+		room.handle(an.id, new ClientMessage.Next(1), 0);
+		assertThat(queueIds(an)).containsExactly(ids.get(0), ids.get(1));
+	}
+
+	@Test
 	void endedFromEveryClientAdvancesTheQueueOnlyOnce() {
 		TestClient an = join("An", 0);
 		TestClient binh = join("Bình", 0);
@@ -161,18 +214,19 @@ class LiveRoomTest {
 	}
 
 	@Test
-	void savesOnlyWhenSomethingChangedOrWhilePlaying() {
+	void savesOnlyWhenSomethingChangedOrWhileSomeoneIsHere() {
 		TestClient an = join("An", 0);
-		assertThat(room.takeUnsavedState(100)).isEmpty();
+		assertThat(room.takeUnsavedState(100).orElseThrow().members()).hasSize(1);
+		assertThat(room.takeUnsavedState(200)).isEmpty();
 
 		room.handle(an.id, new ClientMessage.QueueAdd(OTHER_LINK), 1_000);
 		assertThat(room.takeUnsavedState(1_000).orElseThrow().queue()).hasSize(1);
-		assertThat(room.takeUnsavedState(60_000)).isEmpty();
+		assertThat(room.takeUnsavedState(2_000)).isEmpty();
+		assertThat(room.takeUnsavedState(1_000 + LiveRoom.SAVE_INTERVAL_MILLIS)).isPresent();
 
-		room.handle(an.id, new ClientMessage.Play(1), 60_000);
-		assertThat(room.takeUnsavedState(60_000).orElseThrow().playback().playing()).isTrue();
-		assertThat(room.takeUnsavedState(61_000)).isEmpty();
-		assertThat(room.takeUnsavedState(60_000 + LiveRoom.SAVE_INTERVAL_MILLIS)).isPresent();
+		room.handle(an.id, new ClientMessage.Leave(), 60_000);
+		assertThat(room.takeUnsavedState(60_000).orElseThrow().members()).isEmpty();
+		assertThat(room.takeUnsavedState(600_000)).isEmpty();
 	}
 
 	@Test
@@ -183,13 +237,29 @@ class LiveRoomTest {
 				() -> room.handle(an.id, new ClientMessage.QueueAdd("https://example.com"), 0));
 	}
 
+	/** Phòng mở lại từ trạng thái đã lưu, như khi backend khởi động lại. */
+	private LiveRoom restart(long now) {
+		return new LiveRoom("Rạp nhà", SecretToken.hash(hostToken), room.takeUnsavedState(now).orElseThrow(),
+				seatsLost::add, now);
+	}
+
+	private static List<String> queueIds(TestClient client) {
+		return client.last(ServerMessage.QueueChanged.class).queue().stream().map(QueueItem::id).toList();
+	}
+
 	private TestClient join(String nickname, long now) {
 		return join(nickname, null, null, now);
 	}
 
 	private TestClient join(String nickname, String memberToken, String token, long now) {
 		TestClient client = new TestClient();
-		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, token), client, now);
+		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, token, null), client, now);
+		return client;
+	}
+
+	private static TestClient joinFrom(LiveRoom room, String nickname, String memberToken, String browserId, long now) {
+		TestClient client = new TestClient();
+		client.id = room.join(new ClientMessage.Join("ACDEFG", nickname, memberToken, null, browserId), client, now);
 		return client;
 	}
 

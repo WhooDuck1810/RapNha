@@ -86,3 +86,11 @@ button:disabled {
 a {
   color: inherit;
 }
+
+/* Chế độ tiết kiệm cho máy yếu */
+.low-power *,
+.low-power *::before,
+.low-power *::after {
+  animation: none !important;
+  transition: none !important;
+}

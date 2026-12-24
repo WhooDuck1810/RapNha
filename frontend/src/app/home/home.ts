@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { HealthService, HealthState } from '../health/health.service';
 import { RoomApi, apiErrorMessage } from '../room/room-api';
 import { RoomStorage } from '../room/room-storage';
@@ -15,6 +15,7 @@ const HEALTH_LABELS: Record<HealthState, string> = {
 
 @Component({
   selector: 'app-home',
+  imports: [RouterLink],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })

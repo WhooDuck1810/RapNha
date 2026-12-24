@@ -38,7 +38,10 @@ export class RoomSocket implements OnDestroy {
   readonly notice = signal('');
 
   readonly roomName = signal('');
+  readonly roomCode = signal('');
   readonly memberId = signal('');
+  /** Bí mật của ghế này, dùng khi gọi các API dành cho người trong phòng. */
+  readonly memberToken = signal('');
   readonly playback = signal<Playback | null>(null);
   readonly members = signal<Member[]>([]);
   readonly queue = signal<QueueItem[]>([]);
@@ -116,6 +119,7 @@ export class RoomSocket implements OnDestroy {
         nickname: this.nickname,
         memberToken: this.storage.seat(this.code)?.memberToken,
         hostToken: this.storage.hostToken(this.code),
+        browserId: this.storage.browserId(),
       });
     socket.onmessage = (event) => this.receive(JSON.parse(event.data) as ServerMessage);
     socket.onclose = () => {
@@ -187,7 +191,9 @@ export class RoomSocket implements OnDestroy {
       nickname: this.nickname,
       memberToken: message.memberToken,
     });
+    this.roomCode.set(this.code);
     this.memberId.set(message.memberId);
+    this.memberToken.set(message.memberToken);
     this.roomName.set(message.roomName);
     this.members.set(message.members);
     this.queue.set(message.queue);

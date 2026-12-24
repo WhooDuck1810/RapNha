@@ -1,5 +1,6 @@
 import { Component, computed, inject, output, signal } from '@angular/core';
 import { Icon } from '../icon/icon';
+import { DuckStrength, ViewingSettings } from '../viewing-settings';
 import { Call } from './call';
 import { DeviceSelect } from './device-select';
 import { MediaSettings } from './media-settings';
@@ -13,6 +14,13 @@ import { MediaSettings } from './media-settings';
 export class CallPanel {
   protected readonly call = inject(Call);
   protected readonly settings = inject(MediaSettings);
+  protected readonly viewing = inject(ViewingSettings);
+
+  protected readonly strengths: { value: DuckStrength; label: string }[] = [
+    { value: 'light', label: 'Giảm nhẹ' },
+    { value: 'medium', label: 'Giảm vừa' },
+    { value: 'strong', label: 'Giảm mạnh' },
+  ];
 
   readonly left = output<void>();
 

@@ -1,7 +1,7 @@
 package com.rapnha.room;
 
 import com.rapnha.ratelimit.ClientRateLimiter;
-import com.rapnha.ratelimit.TooManyRequestsException;
+import com.rapnha.ratelimit.ClientRateLimiter.Limit;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
@@ -33,21 +33,15 @@ public class RoomController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public CreatedRoomResponse create(@Valid @RequestBody CreateRoomRequest request, HttpServletRequest http) {
-		requireAllowed(rateLimiter.allowCreate(http.getRemoteAddr()));
+		rateLimiter.require(Limit.CREATE_ROOM, http.getRemoteAddr());
 		return roomService.create(request);
 	}
 
 	@GetMapping("/{code}")
 	public RoomResponse get(@PathVariable String code, HttpServletRequest http) {
-		requireAllowed(rateLimiter.allowLookup(http.getRemoteAddr()));
+		rateLimiter.require(Limit.FIND_ROOM, http.getRemoteAddr());
 		Room room = roomService.findByCode(code);
 		return new RoomResponse(room.getCode(), room.getName(), seatFinder.freeSeat(room.getCode()).orElse(null));
-	}
-
-	private static void requireAllowed(boolean allowed) {
-		if (!allowed) {
-			throw new TooManyRequestsException();
-		}
 	}
 
 }

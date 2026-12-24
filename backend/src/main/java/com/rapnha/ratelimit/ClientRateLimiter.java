@@ -7,13 +7,37 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Giới hạn theo địa chỉ IP, để không ai tạo phòng hàng loạt hoặc dò mã vé. */
+/** Giới hạn theo địa chỉ IP, để không ai tạo phòng hàng loạt, dò mã vé hoặc dùng hết quota YouTube. */
 @Component
 public class ClientRateLimiter {
 
-	private final Map<String, TokenBucket> creates = new ConcurrentHashMap<>();
+	public enum Limit {
 
-	private final Map<String, TokenBucket> lookups = new ConcurrentHashMap<>();
+		/** 5 phòng liền nhau, sau đó 1 phòng mỗi 20 giây. */
+		CREATE_ROOM(5, 1 / 20.0),
+
+		/** 20 lần tra mã liền nhau, sau đó 1 lần mỗi 2 giây. */
+		FIND_ROOM(20, 0.5),
+
+		SEARCH_YOUTUBE(5, 0.1),
+
+		YOUTUBE_TITLES(20, 0.5);
+
+		private final double capacity;
+
+		private final double refillPerSecond;
+
+		Limit(double capacity, double refillPerSecond) {
+			this.capacity = capacity;
+			this.refillPerSecond = refillPerSecond;
+		}
+
+	}
+
+	private record Key(Limit limit, String ip) {
+	}
+
+	private final Map<Key, TokenBucket> buckets = new ConcurrentHashMap<>();
 
 	private final Clock clock;
 
@@ -21,27 +45,24 @@ public class ClientRateLimiter {
 		this.clock = clock;
 	}
 
-	/** 5 phòng liền nhau, sau đó 1 phòng mỗi 20 giây. */
-	public boolean allowCreate(String ip) {
-		return tryTake(creates, ip, 5, 1 / 20.0);
-	}
-
-	/** 20 lần tra mã liền nhau, sau đó 1 lần mỗi 2 giây. */
-	public boolean allowLookup(String ip) {
-		return tryTake(lookups, ip, 20, 0.5);
-	}
-
-	private boolean tryTake(Map<String, TokenBucket> buckets, String ip, double capacity, double refillPerSecond) {
+	public boolean allow(Limit limit, String ip) {
 		long now = clock.millis();
-		return buckets.computeIfAbsent(ip, (key) -> new TokenBucket(capacity, refillPerSecond, now)).tryTake(now);
+		return buckets
+			.computeIfAbsent(new Key(limit, ip), (key) -> new TokenBucket(limit.capacity, limit.refillPerSecond, now))
+			.tryTake(now);
+	}
+
+	public void require(Limit limit, String ip) {
+		if (!allow(limit, ip)) {
+			throw new TooManyRequestsException();
+		}
 	}
 
 	/** Xoá bucket đã đầy lại, để bộ nhớ không tăng mãi. */
 	@Scheduled(fixedDelay = 60_000)
 	void removeFullBuckets() {
 		long now = clock.millis();
-		creates.values().removeIf((bucket) -> bucket.isFull(now));
-		lookups.values().removeIf((bucket) -> bucket.isFull(now));
+		buckets.values().removeIf((bucket) -> bucket.isFull(now));
 	}
 
 }

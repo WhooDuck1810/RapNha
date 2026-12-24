@@ -11,7 +11,6 @@ header {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: 0.5rem 2rem;
 }
 
@@ -20,6 +19,12 @@ header {
   font-size: 1.375rem;
   font-weight: 800;
   color: var(--marigold);
+  margin-right: auto;
+}
+
+.privacy {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 main {

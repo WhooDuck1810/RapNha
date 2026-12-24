@@ -7,18 +7,21 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.rapnha.call.CallService;
 import com.rapnha.room.Room;
+import com.rapnha.room.RoomAccess;
 import com.rapnha.room.RoomService;
 import com.rapnha.room.SeatFinder;
+import com.rapnha.web.ApiException;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Giữ các phòng đang hoạt động: mở từ database khi có người vào, và lưu lại khi có thay đổi. */
 @Component
-public class LiveRoomRegistry implements SeatFinder {
+public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 
 	private static final Logger log = LoggerFactory.getLogger(LiveRoomRegistry.class);
 
@@ -56,8 +59,15 @@ public class LiveRoomRegistry implements SeatFinder {
 
 	@Override
 	public Optional<String> freeSeat(String roomCode) {
-		Entry entry = entries.get(roomCode);
-		return entry != null ? entry.liveRoom().findFreeSeat() : Optional.of(LiveRoom.SEATS.getFirst());
+		// Mở cả phòng chưa có ai, vì ghế cũ có thể đang được giữ sau khi backend khởi động lại
+		return open(roomCode).liveRoom().findFreeSeat();
+	}
+
+	@Override
+	public void requireMember(String roomCode, String memberToken) {
+		if (!open(roomCode).liveRoom().hasMember(memberToken)) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "Bạn cần ở trong phòng để làm việc này.");
+		}
 	}
 
 	@Scheduled(fixedDelay = 1_000)
