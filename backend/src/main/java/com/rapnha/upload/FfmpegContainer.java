@@ -3,6 +3,7 @@ package com.rapnha.upload;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -115,7 +116,7 @@ class FfmpegContainer {
 		}
 	}
 
-	private List<String> command(UUID id, String program, Path input, Path outputDir) {
+	private List<String> command(UUID id, String program, Path input, Path outputDir) throws IOException {
 		List<String> command = new ArrayList<>(List.of("docker", "run", "--rm", "--name", containerName(id),
 				"--network", "none", "--cpus", String.valueOf(properties.cpuLimit()), "--memory",
 				properties.memory(), "--memory-swap", properties.memory(), "--pids-limit", "256", "--read-only",
@@ -123,9 +124,22 @@ class FfmpegContainer {
 				"type=bind,source=" + input + ",target=/input,readonly"));
 		if (outputDir != null) {
 			command.addAll(List.of("--mount", "type=bind,source=" + outputDir + ",target=/output"));
+			command.addAll(sameUserAs(outputDir));
 		}
 		command.addAll(List.of("--entrypoint", "/" + program, properties.ffmpegImage()));
 		return command;
+	}
+
+	/**
+	 * Trên Linux, container không có quyền đặc biệt nên chỉ ghi được khi chạy bằng chính chủ của thư mục. Docker
+	 * Desktop trên Windows và Mac tự lo việc này.
+	 */
+	private static List<String> sameUserAs(Path directory) throws IOException {
+		if (!System.getProperty("os.name").equals("Linux")) {
+			return List.of();
+		}
+		return List.of("--user",
+				Files.getAttribute(directory, "unix:uid") + ":" + Files.getAttribute(directory, "unix:gid"));
 	}
 
 	private static String containerName(UUID id) {
