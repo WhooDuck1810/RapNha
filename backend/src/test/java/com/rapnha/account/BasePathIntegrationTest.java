@@ -18,14 +18,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.annotation.DirtiesContext;
 
 /** App chạy dưới một đường dẫn con và chỉ cho vài IP vào, như trên server thật. Cần Docker. */
+// @Testcontainers đứng trước và @DirtiesContext: app tắt xong rồi database mới tắt
+@Testcontainers
+@DirtiesContext
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
 		properties = { "server.servlet.context-path=/phim/rieng", "rapnha.login.public-url=https://rap.example.com",
 				"rapnha.private-mode.enabled=true", "rapnha.private-mode.allowed-ips=203.0.113.7,2001:db8:1:2::/64",
 				"rapnha.private-mode.local-accounts[0].name=lan",
 				"rapnha.private-mode.local-accounts[0].password=ba con vit xoe canh" })
-@Testcontainers
 class BasePathIntegrationTest {
 
 	@Container

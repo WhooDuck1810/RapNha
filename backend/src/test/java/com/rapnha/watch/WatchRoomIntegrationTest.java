@@ -27,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
@@ -35,8 +36,10 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /** Chạy cả ứng dụng với PostgreSQL thật và hai WebSocket client. Cần Docker. */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+// @Testcontainers đứng trước và @DirtiesContext: app tắt xong rồi database mới tắt
 @Testcontainers
+@DirtiesContext
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class WatchRoomIntegrationTest {
 
 	private static final String ORIGIN = "http://localhost:4200";

@@ -32,13 +32,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Đăng nhập trọn vòng với một server OIDC giả thay cho Google. Cần Docker. */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+// @Testcontainers đứng trước và @DirtiesContext: app tắt xong rồi database mới tắt
 @Testcontainers
+@DirtiesContext
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class LoginIntegrationTest {
 
 	private static final String PUBLIC_URL = "http://localhost:4200";

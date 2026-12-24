@@ -38,14 +38,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Tải lên và convert thật bằng FFmpeg trong container. Cần Docker. */
+// @Testcontainers đứng trước và @DirtiesContext: app tắt xong rồi database mới tắt
+@Testcontainers
+@DirtiesContext
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
 		properties = { "rapnha.upload.max-file-size=5MB", "rapnha.upload.max-total-size=20MB",
 				"rapnha.upload.min-free-space=100MB", "rapnha.upload.cpus=2", "rapnha.upload.memory=1g" })
-@Testcontainers
 class UploadIntegrationTest {
 
 	private static final String IMAGE = "mwader/static-ffmpeg:8.1";

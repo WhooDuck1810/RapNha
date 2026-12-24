@@ -41,6 +41,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
@@ -49,11 +50,13 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 /** Chế độ riêng tư từ đầu đến cuối, với hai tài khoản bịa. Cần Docker. */
+// @Testcontainers đứng trước và @DirtiesContext: app tắt xong rồi database mới tắt
+@Testcontainers
+@DirtiesContext
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
 		properties = { "rapnha.private-mode.enabled=true", "rapnha.login.google-client-id=co",
 				"rapnha.login.google-client-secret=co", "rapnha.private-mode.local-accounts[0].name=Lan",
 				"rapnha.private-mode.local-accounts[0].password=yeu" })
-@Testcontainers
 class PrivateModeIntegrationTest {
 
 	private static final String LAN = "ba con vit xoe canh";

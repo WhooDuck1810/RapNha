@@ -79,7 +79,10 @@ class ConversionQueue {
 					takeNext().ifPresent(this::process);
 				}
 				catch (RuntimeException ex) {
-					log.error("Conversion queue failed", ex);
+					// Đang tắt thì câu SQL dở dang bị ngắt là bình thường
+					if (started) {
+						log.error("Conversion queue failed", ex);
+					}
 				}
 				finally {
 					busy.set(false);
