@@ -64,7 +64,26 @@ Vào tab Hàng đợi, bấm "Tải video từ máy lên". Khi convert xong thì
 
 Chỉ người đang ngồi trong phòng tải được playlist và các đoạn video. Rời phòng hoặc bị mời ra thì link hết hiệu lực ngay.
 
-Video nằm trong thư mục `data/` (không được commit). **Video 4K dài chiếm rất nhiều chỗ**, nên hãy đặt `UPLOAD_DIR` sang ổ đĩa rộng, ví dụ `D:/RapNhaData`. Các giới hạn nằm trong `.env`. Bản convert lỗi được xoá sau 1 ngày, còn video đã convert xong được giữ đến khi người tải lên hoặc chủ phòng xoá.
+### Đổi chỗ để video và giới hạn dung lượng
+
+Mặc định video nằm trong thư mục `data/` của repo (không được commit), tối đa 2 GB mỗi file. **Video 4K dài chiếm rất nhiều chỗ**, nên hãy chuyển sang ổ đĩa rộng. Sửa các dòng này trong `.env`, rồi chạy lại backend:
+
+```properties
+UPLOAD_DIR=D:/RapNhaData
+UPLOAD_MAX_FILE_SIZE=20GB
+UPLOAD_MAX_TOTAL_SIZE=100GB
+UPLOAD_MIN_FREE_SPACE=4GB
+```
+
+- `UPLOAD_DIR`: dùng dấu `/`, không dùng `\`. Thư mục được tạo tự động. File đang tải lên và đang convert cũng nằm ở đây, không qua thư mục tạm của Windows.
+- `UPLOAD_MAX_FILE_SIZE`: giới hạn của một file.
+- `UPLOAD_MAX_TOTAL_SIZE`: giới hạn của tất cả video cộng lại. Trong lúc convert, file gốc và bản convert cùng chiếm chỗ.
+- `UPLOAD_MIN_FREE_SPACE`: phần luôn chừa lại trên ổ đĩa. App từ chối file mới, hoặc dừng convert, nếu còn ít hơn mức này.
+- Viết số liền với đơn vị (`20GB`, `500MB`), không có dấu cách.
+
+Đổi `UPLOAD_DIR` không tự chuyển video cũ. Muốn giữ chúng thì tắt backend, rồi chép cả hai thư mục con `videos` và `work` sang chỗ mới.
+
+Bản convert lỗi được xoá sau 1 ngày, còn video đã convert xong được giữ đến khi người tải lên hoặc chủ phòng xoá.
 
 Muốn chuyển sang S3 thì viết thêm một class cho interface `VideoStorage`. Code chính nằm ở `backend/src/main/java/com/rapnha/upload/` và `frontend/src/app/room/uploads/`.
 

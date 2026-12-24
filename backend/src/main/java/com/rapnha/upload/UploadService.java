@@ -165,9 +165,11 @@ public class UploadService {
 		}
 	}
 
+	/** Trừ cả những file khác còn đang gửi: chúng được nhận trước nhưng chưa chiếm hết chỗ trên ổ đĩa. */
 	private boolean hasFreeSpace(long size) {
 		try {
-			return workFiles.freeBytes() - size > properties.minFreeSpace().toBytes();
+			long promised = videos.totalSizeBytes(UploadStatus.UPLOADING);
+			return workFiles.freeBytes() - promised - size > properties.minFreeSpace().toBytes();
 		}
 		catch (IOException ex) {
 			log.warn("Could not read free disk space: {}", ex.getMessage());

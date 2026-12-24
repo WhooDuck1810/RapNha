@@ -28,4 +28,7 @@ public interface UploadedVideoRepository extends JpaRepository<UploadedVideo, UU
 	@Query("SELECT coalesce(sum(v.sizeBytes), 0) FROM UploadedVideo v")
 	long totalSizeBytes();
 
+	@Query("SELECT coalesce(sum(v.sizeBytes), 0) FROM UploadedVideo v WHERE v.status = :status")
+	long totalSizeBytes(UploadStatus status);
+
 }
