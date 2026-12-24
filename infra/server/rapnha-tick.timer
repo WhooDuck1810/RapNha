@@ -1,0 +1,11 @@
+# Không phụ thuộc vào rapnha.service: app hỏng thì server vẫn tự tắt
+[Unit]
+Description=Mỗi phút xem còn ai không
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -206,6 +206,72 @@ npm test -- --watch=false
 npm run build
 ```
 
+## Đưa lên AWS
+
+Một server nhỏ (EC2 t4g.small, 2 GB RAM, Singapore) chỉ bật khi xem, đứng sau một proxy HTTPS đã có sẵn trong cùng VPC. Trình duyệt vào `https://zenzy.dpdns.org/movie/private/duck/watch/`; proxy chuyển phần này tới IP nội bộ của RapNha qua HTTP. Riêng hình và tiếng cuộc gọi đi thẳng tới IP công khai của RapNha, qua 7882/udp, hoặc 7881/tcp khi mạng chặn UDP.
+
+- `docker-compose.prod.yml`: Caddy, backend, PostgreSQL, LiveKit, có giới hạn RAM và health check
+- `infra/server`: script `rapnha` trên server (khởi động, tự tắt, sao lưu, cập nhật)
+- `infra/outer-proxy`: phần cần thêm vào proxy bên ngoài, cho Caddy và nginx
+- `infra/aws`: template CloudFormation và các script PowerShell
+
+Server tự tắt sau 30 phút không có ai trong phòng, hoặc sau 12 giờ; trang web báo trước 5 phút. Tắt là dừng chứ không xoá, dữ liệu còn trên đĩa. Khi tắt vẫn phải trả tiền ổ đĩa 20 GB.
+
+### Cài lần đầu
+
+1. Merge code vào nhánh `main` và chờ GitHub Actions xong. Image nằm ở GitHub Packages; mở từng package (`rapnha/web`, `rapnha/backend`), vào Package settings, đổi sang Public để server tải được. Trong image không có mật khẩu nào.
+2. Cài AWS CLI và đăng nhập bằng tài khoản của bạn.
+3. Chép `infra/aws/parameters.example.json` thành `parameters.local.json` rồi điền. File này không được đưa lên git. `PrivateIp` là một IP còn trống trong subnet của proxy; `Version` là mã commit đầy đủ trên `main`.
+4. Tạo server. Script nói rõ sẽ tạo gì và chờ bạn gõ đồng ý:
+
+   ```powershell
+   .\infra\aws\deploy.ps1
+   ```
+
+5. Trên proxy, chép `infra/outer-proxy/rapnha.caddy` cạnh Caddyfile, thêm dòng `import` mà script vừa in ra vào trước khối `handle` cuối cùng, rồi chạy `caddy validate` và reload. Đọc chú thích đầu file: khối `header` chung của site có thể phải bỏ qua đường dẫn này thì mic mới dùng được.
+6. Trong AWS Billing > Cost allocation tags, bật tag `app`. Budget 5 USD chỉ tính những thứ có tag `app=rapnha`, nên chưa bật thì không có email cảnh báo.
+7. Tạo hai tài khoản. Vào EC2 console, chọn server > Connect > Session Manager (chạy ngay trong trình duyệt), rồi:
+
+   ```bash
+   sudo rapnha account set <tên>
+   ```
+
+   Mật khẩu được hỏi trên màn hình và không hiện ra. Mật khẩu ngắn chỉ được nhận khi `AllowWeakPasswords` là `true`. Đừng đặt mật khẩu qua SSM Run Command, vì AWS lưu lại lịch sử lệnh.
+8. Muốn có tìm kiếm YouTube thì tạo SSM parameter `/rapnha/youtube-api-key` loại SecureString trong AWS console, rồi tắt bật lại server.
+
+### Vận hành
+
+| Việc | Lệnh |
+| --- | --- |
+| Bật, chờ trang trả lời, in link | `.\infra\aws\start.ps1` |
+| Tắt ngay | `.\infra\aws\stop.ps1` |
+| Xem trạng thái và RAM | `.\infra\aws\status.ps1` |
+| Xem IP hiện tại, đổi IP được vào | `.\infra\aws\allow-ips.ps1 <ip1> <ip2>` |
+| Lên phiên bản mới nhất trên `main` | `.\infra\aws\update.ps1` |
+
+- Đổi IP thì phải sửa cả dòng `import` trên proxy. IP của wifi nhà có thể tự đổi; 4G thường dùng chung IP và đổi liên tục nên không hợp với cách chặn này.
+- Bản mới không chạy được thì server tự quay lại bản cũ.
+
+Các lệnh dưới đây chạy trên server, qua Session Manager:
+
+- Tài khoản bị báo đang dùng ở nơi khác: `sudo rapnha account end-session <tên>`
+- Xem, đổi, xoá tài khoản: `sudo rapnha account list`, `set <tên>`, `delete <tên>`
+- Sao lưu tự chạy mỗi đêm, hoặc ở lần bật kế tiếp nếu lúc đó server tắt; giữ 14 bản. Sao lưu ngay: `sudo rapnha backup`
+- Khôi phục: `sudo rapnha backups` để xem tên file, rồi `sudo rapnha restore <file>`. Server sao lưu bản hiện tại trước khi khôi phục.
+- Xem log: `sudo rapnha logs backend`
+
+Bản sao lưu nằm trên cùng ổ đĩa với database: nó cứu được khi xoá nhầm hoặc cập nhật hỏng, không cứu được khi mất ổ đĩa.
+
+### Gỡ bỏ hoàn toàn
+
+Lệnh này xoá server, ổ đĩa và mọi bản sao lưu, không lấy lại được:
+
+```powershell
+aws cloudformation delete-stack --stack-name rapnha --region ap-southeast-1
+```
+
+Sau đó bỏ dòng `import` trên proxy, và xoá parameter `/rapnha/youtube-api-key` nếu đã tạo.
+
 ## Dừng
 
 `Ctrl+C` ở backend và frontend, rồi chạy lệnh sau ở thư mục gốc. Data trong PostgreSQL được giữ lại.

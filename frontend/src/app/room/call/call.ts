@@ -315,9 +315,9 @@ export class Call implements OnDestroy {
       .on(
         RoomEvent.Disconnected,
         current(() => {
-          const wasConnected = this.state() !== 'connecting';
-          this.leave();
-          if (wasConnected) {
+          // Lỗi lúc đang vào thì join() báo
+          if (this.state() !== 'connecting') {
+            this.leave();
             this.error.set('Cuộc gọi đã bị ngắt. Bấm mic hoặc camera để vào lại.');
           }
         }),

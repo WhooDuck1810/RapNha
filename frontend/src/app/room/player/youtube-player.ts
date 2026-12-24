@@ -12,8 +12,12 @@ const STATES: Record<number, PlayerState> = {
   5: 'cued',
 };
 
-/** Mã lỗi của riêng video: id sai, đã xoá hoặc riêng tư, không cho nhúng. */
-const UNPLAYABLE = new Set([2, 100, 101, 150]);
+/** Mã lỗi của riêng video: đã xoá hoặc riêng tư, không cho nhúng. */
+const UNPLAYABLE = new Set([100, 101, 150]);
+
+/** Lỗi đôi khi chỉ thoáng qua, nhất là ngay sau khi tải lại trang: mở lại một lần rồi mới báo. */
+const WORTH_RETRYING = new Set([2, 5]);
+const RETRY_AFTER_MS = 1000;
 
 type TitledPlayer = { getVideoData?: () => { title?: string } };
 
@@ -24,6 +28,7 @@ export class YouTubePlayer implements VideoPlayer {
 
   private player?: YT.Player;
   private destroyed = false;
+  private lastLoad?: { videoId: string; position: number; play: boolean; retried: boolean };
 
   constructor(
     private readonly frame: HTMLElement,
@@ -55,6 +60,11 @@ export class YouTubePlayer implements VideoPlayer {
   }
 
   load(videoId: string, position: number, play: boolean): void {
+    this.lastLoad = { videoId, position, play, retried: false };
+    this.open(videoId, position, play);
+  }
+
+  private open(videoId: string, position: number, play: boolean): void {
     if (play) {
       this.player?.loadVideoById({ videoId, startSeconds: position });
     } else {
@@ -100,6 +110,21 @@ export class YouTubePlayer implements VideoPlayer {
     this.frame.replaceChildren();
   }
 
+  private onError(code: number): void {
+    const load = this.lastLoad;
+    if (load && !load.retried && WORTH_RETRYING.has(code)) {
+      load.retried = true;
+      setTimeout(() => {
+        // Trong lúc chờ có thể đã đổi sang video khác
+        if (!this.destroyed && this.lastLoad === load) {
+          this.open(load.videoId, load.position, load.play);
+        }
+      }, RETRY_AFTER_MS);
+      return;
+    }
+    this.events.failed(playerErrorMessage(code), UNPLAYABLE.has(code) || WORTH_RETRYING.has(code));
+  }
+
   private create(): void {
     // API thay phần tử này bằng iframe, nên tạo riêng để Angular không quản lý nó.
     const target = document.createElement('div');
@@ -119,9 +144,7 @@ export class YouTubePlayer implements VideoPlayer {
         onReady: () => this.destroyed || this.events.ready(),
         onStateChange: (event) =>
           this.destroyed || this.events.stateChanged(STATES[event.data] ?? 'cued'),
-        onError: (event) =>
-          this.destroyed ||
-          this.events.failed(playerErrorMessage(event.data), UNPLAYABLE.has(event.data)),
+        onError: (event) => this.destroyed || this.onError(event.data),
       },
     });
   }

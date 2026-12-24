@@ -1,0 +1,8 @@
+[Unit]
+Description=Sao lưu database RapNha
+After=rapnha.service
+Requires=rapnha.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rapnha backup

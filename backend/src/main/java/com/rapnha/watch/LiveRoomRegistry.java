@@ -65,6 +65,10 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 		return new Entry(room, liveRoom);
 	}
 
+	public boolean hasPeople() {
+		return entries.values().stream().anyMatch((entry) -> entry.liveRoom().hasPeople());
+	}
+
 	@Override
 	public Optional<String> freeSeat(String roomCode) {
 		// Mở cả phòng chưa có ai, vì ghế cũ có thể đang được giữ sau khi backend khởi động lại

@@ -1,0 +1,70 @@
+# Web server của RapNha ở production. Chỉ nói HTTP trên một port nội bộ; HTTPS do proxy bên ngoài lo.
+# Biến môi trường: BASE_PATH, TRUSTED_PROXY, ALLOWED_IPS (cách nhau bằng dấu cách).
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		# Chỉ tin X-Forwarded-For do proxy bên ngoài gửi
+		trusted_proxies static {$TRUSTED_PROXY}
+		trusted_proxies_strict
+	}
+}
+
+# Health check của container, không mở ra ngoài
+http://127.0.0.1:8090 {
+	respond /healthz 200
+}
+
+:8080 {
+	encode zstd gzip
+
+	# Trong route, Caddy giữ đúng thứ tự viết ở đây: chặn IP lạ trước mọi thứ khác
+	route {
+		@stranger not client_ip {$ALLOWED_IPS}
+		handle @stranger {
+			respond 404
+		}
+
+		redir {$BASE_PATH} {$BASE_PATH}/ 308
+
+		@livekit path {$BASE_PATH}/livekit/rtc {$BASE_PATH}/livekit/rtc/*
+		handle @livekit {
+			uri strip_prefix {$BASE_PATH}/livekit
+			reverse_proxy livekit:7880
+		}
+
+		@backend path {$BASE_PATH}/api/* {$BASE_PATH}/ws
+		handle @backend {
+			header X-Content-Type-Options nosniff
+			reverse_proxy backend:8081 {
+				# Chỉ gửi một IP đã được kiểm tra, không chuyển tiếp chuỗi do client tự khai
+				header_up X-Forwarded-For {client_ip}
+			}
+		}
+
+		handle_path {$BASE_PATH}/* {
+			root * /srv
+			header {
+				# YouTube cần script, iframe và ảnh thumbnail; ngoài ra chỉ cho nội dung của chính app.
+				Content-Security-Policy "default-src 'self'; script-src 'self' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://{host}; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+				Permissions-Policy "camera=(self), microphone=(self), autoplay=(self \"https://www.youtube.com\"), fullscreen=(self \"https://www.youtube.com\"), encrypted-media=(self \"https://www.youtube.com\"), geolocation=(), payment=(), usb=()"
+				# YouTube từ chối phát nếu không thấy Referer
+				Referrer-Policy strict-origin-when-cross-origin
+				X-Content-Type-Options nosniff
+			}
+			# Tên file có hash nên không bao giờ đổi nội dung
+			@hashed path_regexp -[A-Z0-9]{8}\.(js|css|woff2?)$
+			header @hashed Cache-Control "public, max-age=31536000, immutable"
+			@page not path_regexp -[A-Z0-9]{8}\.(js|css|woff2?)$
+			header @page Cache-Control no-cache
+			try_files {path} /index.html
+			templates
+			file_server
+		}
+
+		handle {
+			respond 404
+		}
+	}
+}

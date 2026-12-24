@@ -170,7 +170,7 @@ class PrivateModeIntegrationTest {
 		// Tải lại trang và đăng nhập lại trên cùng trình duyệt thì được
 		laptop.refresh();
 		laptop.login("lan", LAN);
-		assertThat(laptop.post("/api/me/heartbeat", "").statusCode()).isEqualTo(204);
+		assertThat(laptop.post("/api/me/heartbeat", "").statusCode()).isEqualTo(200);
 
 		jdbc.update("UPDATE active_session SET lease_until = now() - INTERVAL '1 second'");
 		phone.login("lan", LAN);

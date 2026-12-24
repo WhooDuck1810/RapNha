@@ -1,14 +1,22 @@
-import { Component, effect, inject, untracked } from '@angular/core';
+import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { Auth } from './account/auth';
+
+const TIME = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' });
 
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet],
-  template: '<router-outlet />',
+  templateUrl: './app.html',
+  styleUrl: './app.css',
 })
 export class App {
   private readonly auth = inject(Auth);
+
+  protected readonly stopTime = computed(() => {
+    const stopsAt = this.auth.serverStopsAt();
+    return stopsAt && TIME.format(new Date(stopsAt));
+  });
   private readonly router = inject(Router);
 
   constructor() {

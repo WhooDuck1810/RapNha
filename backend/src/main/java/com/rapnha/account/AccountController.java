@@ -1,5 +1,8 @@
 package com.rapnha.account;
 
+import java.time.Instant;
+
+import com.rapnha.autostop.AutoStop;
 import com.rapnha.web.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -28,12 +31,15 @@ public class AccountController {
 
 	private final PrivateModeProperties privateMode;
 
+	private final AutoStop autoStop;
+
 	AccountController(AccountService accounts, PasswordLoginService passwordLogin, ActiveSessions sessions,
-			PrivateModeProperties privateMode) {
+			PrivateModeProperties privateMode, AutoStop autoStop) {
 		this.accounts = accounts;
 		this.passwordLogin = passwordLogin;
 		this.sessions = sessions;
 		this.privateMode = privateMode;
+		this.autoStop = autoStop;
 	}
 
 	@DeleteMapping
@@ -59,11 +65,15 @@ public class AccountController {
 				request.currentPassword(), request.newPassword(), http.getRemoteAddr());
 	}
 
+	/** @param serverStopsAt epoch millis, null nếu server chưa định tắt */
+	record Heartbeat(Long serverStopsAt) {
+	}
+
 	/** Trang web gọi đều đặn khi đang mở, để giữ phiên đăng nhập. */
 	@PostMapping("/heartbeat")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void heartbeat(@AuthenticationPrincipal Jwt jwt) {
+	Heartbeat heartbeat(@AuthenticationPrincipal Jwt jwt) {
 		sessions.renew(AccessTokens.sessionId(jwt));
+		return new Heartbeat(autoStop.stopsAt().map(Instant::toEpochMilli).orElse(null));
 	}
 
 }

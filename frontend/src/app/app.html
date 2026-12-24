@@ -1,0 +1,7 @@
+@if (stopTime(); as time) {
+  <p role="alert">
+    Máy chủ sẽ tự tắt lúc {{ time }}. Vào phòng xem tiếp thì nó không tắt vì vắng người nữa; nếu đã
+    chạy đủ 12 giờ thì bật lại sau.
+  </p>
+}
+<router-outlet />

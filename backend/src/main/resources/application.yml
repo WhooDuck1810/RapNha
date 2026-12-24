@@ -29,6 +29,7 @@ server:
   port: ${BACKEND_PORT:8080}
   # Lấy IP thật của người dùng từ X-Forwarded-For, nhưng mặc định chỉ tin proxy chạy trên chính máy này.
   forward-headers-strategy: native
+  shutdown: graceful
   tomcat:
     remoteip:
       internal-proxies: "${TRUSTED_PROXIES:127\\.\\d+\\.\\d+\\.\\d+|::1|0:0:0:0:0:0:0:1}"
@@ -68,6 +69,9 @@ rapnha:
     ffmpeg-image: ${FFMPEG_IMAGE:mwader/static-ffmpeg:8.1}
     cpus: ${CONVERT_CPUS:0}
     memory: ${CONVERT_MEMORY:3g}
+  # Thư mục trao đổi với script tự tắt server, xem AutoStop. Trống thì không dùng.
+  auto-stop:
+    dir: ${AUTO_STOP_DIR:}
   livekit:
     url: ${LIVEKIT_URL:ws://localhost:7880}
     api-url: ${LIVEKIT_API_URL:http://127.0.0.1:7880}

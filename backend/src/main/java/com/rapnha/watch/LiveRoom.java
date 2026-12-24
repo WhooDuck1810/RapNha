@@ -223,6 +223,10 @@ public class LiveRoom {
 		return watchOnly ? Set.of() : members.stream().map((m) -> m.id).collect(Collectors.toSet());
 	}
 
+	public synchronized boolean hasPeople() {
+		return members.stream().anyMatch(Member::isConnected);
+	}
+
 	/** Những người đang có mặt và video đang xem, để ghi lịch sử cho người đã đăng nhập. */
 	public synchronized Presence presence() {
 		boolean started = playback.playing() || playback.position() > 0;

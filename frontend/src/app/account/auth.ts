@@ -33,6 +33,9 @@ export class Auth {
   /** Server ở chế độ riêng tư mà trình duyệt này chưa đăng nhập. */
   readonly mustSignIn = computed(() => this.features.features().privateMode && !this.session());
 
+  /** Thời điểm server sẽ tự tắt (epoch millis), null khi chưa định tắt. */
+  readonly serverStopsAt = signal<number | null>(null);
+
   private expiresAt = 0;
   private refreshing?: Promise<void>;
   private readonly started = this.start();
@@ -85,7 +88,10 @@ export class Auth {
   /** Giữ phiên khi trang đang mở. Phiên đã bị kết thúc thì interceptor đổi token và biết ngay. */
   private sendHeartbeat(): void {
     if (this.session()) {
-      this.http.post<void>('api/me/heartbeat', null).subscribe({ error: () => undefined });
+      this.http.post<{ serverStopsAt: number | null }>('api/me/heartbeat', null).subscribe({
+        next: ({ serverStopsAt }) => this.serverStopsAt.set(serverStopsAt),
+        error: () => undefined,
+      });
     }
   }
 

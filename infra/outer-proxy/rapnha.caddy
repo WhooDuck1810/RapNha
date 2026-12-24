@@ -1,0 +1,57 @@
+# Dán đường dẫn của RapNha vào một site Caddy đang chạy app khác. Đã thử với Caddy 2.8.
+#
+# Chép file này cạnh Caddyfile của proxy, rồi trong site block, TRƯỚC khối "handle" bắt mọi đường dẫn còn lại:
+#
+#	import rapnha.caddy <IP nội bộ của RapNha>:8080 <IP được phép 1> <IP được phép 2>
+#
+# Nếu site có khối "header" chung với dòng xoá header (ví dụ "-Server"), Caddy chạy khối đó sau cùng và nó sẽ ghi đè
+# Permissions-Policy bên dưới, làm mất mic. Khi đó thêm matcher để khối chung bỏ qua RapNha:
+#
+#	@other not path /movie/private/duck/watch /movie/private/duck/watch/*
+#	header @other { ... }
+
+@rapnha path /movie/private/duck/watch /movie/private/duck/watch/*
+handle @rapnha {
+	@allowed remote_ip {args[1:]}
+	handle @allowed {
+		# "defer" để thay hẳn giá trị chung của site, không phải gửi thêm một header thứ hai
+		header {
+			defer
+			Permissions-Policy "camera=(self), microphone=(self), autoplay=(self \"https://www.youtube.com\"), fullscreen=(self \"https://www.youtube.com\"), encrypted-media=(self \"https://www.youtube.com\"), geolocation=(), payment=(), usb=()"
+			Referrer-Policy strict-origin-when-cross-origin
+		}
+		reverse_proxy {args[0]} {
+			# Server tắt thì không trả lời gì cả, đừng chờ lâu
+			transport http {
+				dial_timeout 2s
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+handle_errors 502 503 504 {
+	@rapnhaOff path /movie/private/duck/watch /movie/private/duck/watch/*
+	handle @rapnhaOff {
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control no-store
+		respond <<HTML
+			<!doctype html>
+			<html lang="vi">
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width, initial-scale=1">
+			<meta http-equiv="refresh" content="15">
+			<title>Rạp đang tắt</title>
+			<style>
+			body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 1.5rem;
+			  background: #0f1f1c; color: #f2f5ea; font: 1rem/1.6 system-ui, sans-serif; text-align: center }
+			h1 { color: #ffbf3c; font-size: 2.5rem; margin: 0 0 .5rem }
+			</style>
+			<h1>Rạp đang tắt</h1>
+			<p>Bật server lên rồi chờ khoảng hai phút. Trang này tự thử lại.</p>
+			</html>
+			HTML 503
+	}
+}

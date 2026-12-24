@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Điều khiển RapNha trên server. Chạy bằng root, thường là qua các script PowerShell trong infra/aws.
+#   rapnha boot            systemd gọi mỗi lần server bật
+#   rapnha tick            systemd gọi mỗi phút: tự tắt khi không ai xem
+#   rapnha deploy <tag>    đổi sang phiên bản khác
+#   rapnha allow-ips       đọc lại danh sách IP
+#   rapnha account ...     xem README, phần "Vận hành"
+#   rapnha backup | restore <file> | backups | status | logs [service]
+set -euo pipefail
+
+APP=${RAPNHA_HOME:-/opt/rapnha}
+CONFIG=$APP/config.env   # cấu hình không bí mật, CloudFormation ghi khi tạo server
+SECRETS=$APP/secrets.env # tạo trên chính server này, không bao giờ rời khỏi đây
+RUNTIME=$APP/runtime.env # đổi theo từng lần bật: IP công khai, danh sách IP, phiên bản
+ACTIVITY=$APP/activity
+BACKUPS=$APP/backups
+
+IDLE_SECONDS=${IDLE_SECONDS:-1800}
+MAX_SECONDS=${MAX_SECONDS:-43200}
+WARN_SECONDS=${WARN_SECONDS:-300}
+KEEP_BACKUPS=${KEEP_BACKUPS:-14}
+
+export AWS_REGION
+AWS_REGION=$(sed -n 's/^AWS_REGION=//p' "$CONFIG" 2>/dev/null)
+
+compose() {
+	docker compose --project-directory "$APP" -f "$APP/docker-compose.prod.yml" \
+		--env-file "$CONFIG" --env-file "$SECRETS" --env-file "$RUNTIME" "$@"
+}
+
+setting() { # setting <file> <tên>
+	sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -1
+}
+
+metadata() {
+	local token
+	token=$(curl -sf -m 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)
+	curl -sf -m 5 -H "X-aws-ec2-metadata-token: $token" "http://169.254.169.254/latest/meta-data/$1"
+}
+
+parameter() { # đọc từ SSM Parameter Store, trống nếu chưa có
+	aws ssm get-parameter --with-decryption --name "$(setting "$CONFIG" SSM_PREFIX)/$1" \
+		--query Parameter.Value --output text 2>/dev/null || true
+}
+
+create_secrets() {
+	[ -s "$SECRETS" ] && return
+	(
+		umask 077
+		for name in DB_PASSWORD JWT_SECRET LIVEKIT_API_SECRET; do
+			echo "$name=$(openssl rand -hex 32)"
+		done > "$SECRETS.new"
+		mv "$SECRETS.new" "$SECRETS"
+	)
+}
+
+# IP công khai đổi sau mỗi lần tắt bật, nên phải hỏi lại mỗi lần.
+write_runtime() { # write_runtime [tag]
+	local tag=${1:-$(setting "$RUNTIME" IMAGE_TAG)} ips node_ip youtube_key
+	tag=${tag:-$(setting "$CONFIG" IMAGE_TAG)}
+	node_ip=${NODE_IP:-$(metadata public-ipv4)}
+	ips=${ALLOWED_IPS:-$(parameter allowed-ips)}
+	youtube_key=${YOUTUBE_API_KEY:-$(parameter youtube-api-key)}
+	if [ -z "$ips" ] || [ -z "$node_ip" ]; then
+		echo "Thiếu danh sách IP được phép hoặc IP công khai, không khởi động." >&2
+		return 1
+	fi
+	(
+		umask 077
+		printf 'IMAGE_TAG=%s\nNODE_IP=%s\nALLOWED_IPS=%s\nYOUTUBE_API_KEY=%s\nACTIVITY_DIR=%s\n' \
+			"$tag" "$node_ip" "$ips" "$youtube_key" "$ACTIVITY" > "$RUNTIME.new"
+		mv "$RUNTIME.new" "$RUNTIME"
+	)
+}
+
+# Compose, cấu hình LiveKit và chính script này đi cùng phiên bản của image.
+install_files() { # install_files <thư mục source>
+	local unit
+	# Kiểm tra trước, để một lần tải hỏng không ghi đè bản đang chạy
+	[ -s "$1/docker-compose.prod.yml" ] && [ -s "$1/infra/livekit.yaml" ] && [ -s "$1/infra/server/rapnha" ] || return 1
+	mkdir -p "$APP/infra"
+	install -m 644 "$1/docker-compose.prod.yml" "$APP/docker-compose.prod.yml"
+	install -m 644 "$1/infra/livekit.yaml" "$APP/infra/livekit.yaml"
+	for unit in "$1"/infra/server/*.service "$1"/infra/server/*.timer; do
+		install -m 644 "$unit" /etc/systemd/system/
+	done
+	# Đổi bằng mv vì script cũ có thể đang chạy
+	install -m 755 "$1/infra/server/rapnha" /usr/local/bin/rapnha.new
+	mv /usr/local/bin/rapnha.new /usr/local/bin/rapnha
+	systemctl daemon-reload
+}
+
+fetch_files() { # fetch_files <tag>
+	local repository source
+	repository=$(setting "$CONFIG" REPOSITORY)
+	[ -n "$repository" ] || return 0
+	source=$(mktemp -d)
+	curl -fsSL "https://codeload.github.com/$repository/tar.gz/$1" | tar xz --strip-components=1 -C "$source" || return 1
+	install_files "$source"
+}
+
+uptime_seconds() { cut -d. -f1 /proc/uptime; }
+
+power_off() {
+	logger -t rapnha "$1"
+	compose stop --timeout 30 || true
+	# Instance được cài "shutdown = stop", nên dữ liệu trên đĩa còn nguyên
+	${POWER_OFF:-systemctl poweroff}
+}
+
+boot() {
+	mkdir -p "$ACTIVITY" "$BACKUPS"
+	chmod 700 "$BACKUPS"
+	chown 10001:10001 "$ACTIVITY"
+	printf '' > "$ACTIVITY/stop-at.none"
+	[ ! -e "$ACTIVITY/stop-at" ] || mv "$ACTIVITY/stop-at" "$ACTIVITY/stop-at.none"
+	date +%s > "$ACTIVITY/last-active"
+	chown 10001:10001 "$ACTIVITY/last-active"
+	create_secrets
+	write_runtime
+	compose up -d --wait --wait-timeout 300
+}
+
+tick() {
+	local now up last idle_at limit_at stop_at
+	now=$(date +%s)
+	up=$(uptime_seconds)
+	last=$(cat "$ACTIVITY/last-active" 2>/dev/null || true)
+	# File hỏng hoặc chưa có thì tính từ lúc bật máy, để server không chạy mãi
+	[[ $last =~ ^[0-9]{1,12}$ ]] && [ "$last" -le "$now" ] || last=$((now - up))
+	idle_at=$((last + IDLE_SECONDS))
+	limit_at=$((now - up + MAX_SECONDS))
+	stop_at=$((idle_at < limit_at ? idle_at : limit_at))
+	if [ "$now" -ge "$stop_at" ]; then
+		power_off "Tự tắt: không ai xem trong $((IDLE_SECONDS / 60)) phút, hoặc đã chạy đủ $((MAX_SECONDS / 3600)) giờ"
+	elif [ $((stop_at - now)) -le "$WARN_SECONDS" ]; then
+		echo "$stop_at" > "$ACTIVITY/stop-at.new"
+		chmod 644 "$ACTIVITY/stop-at.new"
+		mv "$ACTIVITY/stop-at.new" "$ACTIVITY/stop-at"
+	elif [ -e "$ACTIVITY/stop-at" ]; then
+		mv "$ACTIVITY/stop-at" "$ACTIVITY/stop-at.none"
+	fi
+}
+
+backup() {
+	local file
+	file=$BACKUPS/rapnha-$(date +%Y%m%d-%H%M%S).dump
+	(umask 077 && compose exec -T postgres pg_dump -U rapnha -d rapnha -Fc > "$file.partial")
+	mv "$file.partial" "$file"
+	echo "Đã lưu $file"
+}
+
+remove_old_backups() {
+	# Tên file có ngày giờ nên sắp xếp theo tên cũng là theo thời gian
+	find "$BACKUPS" -maxdepth 1 -name 'rapnha-*.dump' | sort -r | tail -n "+$((KEEP_BACKUPS + 1))" \
+		| while read -r old; do rm -f -- "$old"; done
+}
+
+restore() {
+	local file=$BACKUPS/$(basename "$1")
+	[ -s "$file" ] || { echo "Không có file $file" >&2; return 1; }
+	backup # để còn quay lại được nếu chọn nhầm file
+	compose stop backend
+	compose exec -T postgres pg_restore -U rapnha -d rapnha --clean --if-exists --single-transaction < "$file"
+	compose up -d --wait backend
+}
+
+deploy() {
+	local previous
+	previous=$(setting "$RUNTIME" IMAGE_TAG)
+	backup
+	if ! { fetch_files "$1" && write_runtime "$1" && compose pull --quiet && compose up -d --wait --wait-timeout 300; }; then
+		echo "Phiên bản $1 không chạy được, quay lại $previous" >&2
+		fetch_files "$previous"
+		write_runtime "$previous"
+		compose up -d --wait --wait-timeout 300
+		return 1
+	fi
+	docker image prune -af --filter until=24h > /dev/null
+}
+
+case ${1:-} in
+	install) install_files "${2:?Thiếu thư mục source}" ;;
+	boot) boot ;;
+	tick) tick ;;
+	deploy) deploy "${2:?Thiếu tag của phiên bản}" ;;
+	allow-ips) write_runtime && compose up -d --wait ;;
+	account) shift && compose run --rm admin "$@" ;;
+	backup) backup && remove_old_backups ;;
+	backups) ls -lh "$BACKUPS" ;;
+	restore) restore "${2:?Thiếu tên file backup}" ;;
+	status) compose ps && docker stats --no-stream && uptime && df -h / ;;
+	logs) compose logs --tail 200 "${@:2}" ;;
+	*) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac
