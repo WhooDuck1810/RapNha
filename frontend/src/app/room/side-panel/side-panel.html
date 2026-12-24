@@ -61,6 +61,14 @@
       >
       <a routerLink="/rieng-tu" target="_blank">Quyền riêng tư của RapNha</a>
     </p>
+  } @else if (showUploads()) {
+    <div class="results-head">
+      <strong>Video tải lên</strong>
+      <button type="button" class="link" (click)="showUploads.set(false)">Về hàng đợi</button>
+    </div>
+    @defer {
+      <app-upload-panel />
+    }
   } @else {
     <ol class="queue" tabindex="0" aria-label="Video đang chờ">
       @for (item of room.queue(); track item.id; let i = $index) {
@@ -75,11 +83,19 @@
           >
             <span aria-hidden="true">▲</span>{{ item.voters.length }}
           </button>
-          <img [src]="thumbnail(item.videoId)" alt="" width="96" height="54" />
+          @if (isUpload(item.videoId)) {
+            <span class="file-mark" aria-hidden="true">FILE</span>
+          } @else {
+            <img [src]="thumbnail(item.videoId)" alt="" width="96" height="54" />
+          }
           <div>
-            <a [href]="watchUrl(item.videoId)" target="_blank" rel="noopener">{{
-              title(item, i)
-            }}</a>
+            @if (isUpload(item.videoId)) {
+              <strong>{{ title(item, i) }}</strong>
+            } @else {
+              <a [href]="watchUrl(item.videoId)" target="_blank" rel="noopener">{{
+                title(item, i)
+              }}</a>
+            }
             <p>{{ item.addedBy }} thêm</p>
           </div>
           <button
@@ -97,21 +113,28 @@
         </li>
       }
     </ol>
+    @if (features().upload) {
+      <button type="button" class="link uploads" (click)="showUploads.set(true)">
+        Tải video từ máy lên
+      </button>
+    }
   }
   @if (searchError()) {
     <p class="search-error" role="alert">{{ searchError() }}</p>
   }
-  <form (submit)="addOrSearch($event, urlInput)">
-    <input
-      #urlInput
-      type="text"
-      maxlength="500"
-      autocomplete="off"
-      [attr.aria-label]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
-      [placeholder]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
-    />
-    <button type="submit" [disabled]="searching()">
-      {{ searching() ? 'Đang tìm' : features().youTubeSearch ? 'Tìm' : 'Thêm' }}
-    </button>
-  </form>
+  @if (!showUploads()) {
+    <form (submit)="addOrSearch($event, urlInput)">
+      <input
+        #urlInput
+        type="text"
+        maxlength="500"
+        autocomplete="off"
+        [attr.aria-label]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
+        [placeholder]="features().youTubeSearch ? 'Link hoặc từ khoá YouTube' : 'Link YouTube'"
+      />
+      <button type="submit" [disabled]="searching()">
+        {{ searching() ? 'Đang tìm' : features().youTubeSearch ? 'Tìm' : 'Thêm' }}
+      </button>
+    </form>
+  }
 }

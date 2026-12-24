@@ -10,8 +10,10 @@ import com.rapnha.call.CallService;
 import com.rapnha.history.HistoryService;
 import com.rapnha.room.Room;
 import com.rapnha.room.RoomAccess;
+import com.rapnha.room.RoomMember;
 import com.rapnha.room.RoomService;
 import com.rapnha.room.SeatFinder;
+import com.rapnha.token.SecretToken;
 import com.rapnha.web.ApiException;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -69,10 +71,25 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 	}
 
 	@Override
-	public void requireMember(String roomCode, String memberToken) {
-		if (!open(roomCode).liveRoom().hasMember(memberToken)) {
-			throw new ApiException(HttpStatus.FORBIDDEN, "Bạn cần ở trong phòng để làm việc này.");
-		}
+	public RoomMember requireMember(String roomCode, String memberToken) {
+		Entry entry = open(roomCode);
+		return entry.toRoomMember(entry.liveRoom().findMember(memberToken));
+	}
+
+	@Override
+	public String watchTicket(String memberToken) {
+		return LiveRoom.watchTicket(SecretToken.hash(memberToken));
+	}
+
+	@Override
+	public RoomMember requireTicket(String roomCode, String ticket) {
+		Entry entry = open(roomCode);
+		return entry.toRoomMember(entry.liveRoom().findMemberByTicket(ticket));
+	}
+
+	@Override
+	public boolean isInUse(String roomCode, String videoId) {
+		return open(roomCode).liveRoom().uses(videoId);
 	}
 
 	@Scheduled(fixedDelay = 1_000)
@@ -114,6 +131,12 @@ public class LiveRoomRegistry implements SeatFinder, RoomAccess {
 	}
 
 	public record Entry(Room room, LiveRoom liveRoom) {
+
+		private RoomMember toRoomMember(Optional<MemberView> member) {
+			return member.map((m) -> new RoomMember(room.getId(), room.getCode(), m.id(), m.nickname(), m.host()))
+				.orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "Bạn cần ở trong phòng để làm việc này."));
+		}
+
 	}
 
 }

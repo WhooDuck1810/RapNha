@@ -25,12 +25,16 @@
                   <ul>
                     @for (video of entry.videos; track video.videoId; let i = $index) {
                       <li>
-                        <a
-                          [href]="'https://www.youtube.com/watch?v=' + video.videoId"
-                          target="_blank"
-                          rel="noopener"
-                          >{{ video.title ?? 'Video YouTube ' + (i + 1) }}</a
-                        >
+                        @if (video.videoId.startsWith('upload:')) {
+                          {{ video.title ?? 'Video tải lên đã bị xoá' }}
+                        } @else {
+                          <a
+                            [href]="'https://www.youtube.com/watch?v=' + video.videoId"
+                            target="_blank"
+                            rel="noopener"
+                            >{{ video.title ?? 'Video YouTube ' + (i + 1) }}</a
+                          >
+                        }
                       </li>
                     }
                   </ul>

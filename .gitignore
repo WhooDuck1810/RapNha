@@ -1,4 +1,7 @@
 .env
+
+# Video người dùng tải lên
+/data/
 .idea/
 *.iml
 .DS_Store

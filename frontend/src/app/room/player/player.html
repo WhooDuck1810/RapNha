@@ -90,6 +90,21 @@
       #sound
       (input)="setVolume(sound.valueAsNumber)"
     />
+    @if (qualities().length) {
+      <select
+        class="quality"
+        title="Chất lượng"
+        aria-label="Chất lượng video"
+        #quality
+        (change)="setQuality(+quality.value)"
+      >
+        @for (choice of qualities(); track choice.id) {
+          <option [value]="choice.id" [selected]="choice.id === autoQuality">
+            {{ choice.label }}
+          </option>
+        }
+      </select>
+    }
     <button type="button" title="Toàn màn hình" aria-label="Toàn màn hình" (click)="fullscreen()">
       <app-icon name="fullscreen" />
     </button>

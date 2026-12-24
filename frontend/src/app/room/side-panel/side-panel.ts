@@ -14,13 +14,15 @@ import { FeatureService } from '../../features';
 import { apiErrorMessage } from '../room-api';
 import { QueueItem } from '../room.models';
 import { RoomSocket } from '../room-socket';
+import { UploadPanel } from '../uploads/upload-panel';
+import { Uploads, isUpload } from '../uploads/uploads';
 import { YouTubeApiClient, YouTubeVideo } from '../youtube-api-client';
 
 const LOOKS_LIKE_A_LINK = /^(https?:\/\/|(www\.|m\.|music\.)?youtube\.com\/|youtu\.be\/)/i;
 
 @Component({
   selector: 'app-side-panel',
-  imports: [RouterLink],
+  imports: [RouterLink, UploadPanel],
   providers: [YouTubeApiClient],
   templateUrl: './side-panel.html',
   styleUrl: './side-panel.css',
@@ -29,10 +31,12 @@ export class SidePanel {
   protected readonly room = inject(RoomSocket);
   protected readonly features = inject(FeatureService).features;
   private readonly youTube = inject(YouTubeApiClient);
+  private readonly uploads = inject(Uploads);
 
   protected readonly tab = signal<'chat' | 'queue'>('chat');
   /** null khi không ở màn hình kết quả tìm kiếm. */
   protected readonly results = signal<YouTubeVideo[] | null>(null);
+  protected readonly showUploads = signal(false);
   protected readonly searching = signal(false);
   protected readonly searchError = signal('');
   private readonly titles = signal<Record<string, string>>({});
@@ -47,7 +51,10 @@ export class SidePanel {
     });
 
     effect(() => {
-      const ids = this.room.queue().map((item) => item.videoId);
+      const ids = this.room
+        .queue()
+        .map((item) => item.videoId)
+        .filter((id) => !isUpload(id));
       if (this.features().youTubeSearch && this.room.status() === 'joined') {
         untracked(() => this.loadTitles(ids));
       }
@@ -94,10 +101,11 @@ export class SidePanel {
   }
 
   protected title(item: QueueItem, index: number): string {
-    return this.titles()[item.videoId] ?? `Video ${index + 1}`;
+    return this.titles()[item.videoId] ?? this.uploads.title(item.videoId) ?? `Video ${index + 1}`;
   }
 
   protected readonly watchUrl = watchUrl;
+  protected readonly isUpload = isUpload;
 
   protected thumbnail(videoId: string): string {
     return `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;

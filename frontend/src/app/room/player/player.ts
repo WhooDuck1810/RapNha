@@ -15,9 +15,12 @@ import { Icon } from '../icon/icon';
 import { RoomSocket } from '../room-socket';
 import { Playback, REACTIONS } from '../room.models';
 import { DRIFT_THRESHOLD_SECONDS, DriftCorrector, expectedPosition } from '../sync/drift';
+import { Uploads, isUpload } from '../uploads/uploads';
 import { ViewingSettings } from '../viewing-settings';
 import { Ducker } from './ducker';
-import { PlayerState, loadYouTubeApi, playerErrorMessage } from './youtube-api';
+import { HlsPlayer } from './hls-player';
+import { AUTO_QUALITY, PlayerState, Quality, VideoPlayer } from './video-player';
+import { YouTubePlayer } from './youtube-player';
 
 const TICK_MS = 500;
 const DUCK_STEP_MS = 60;
@@ -26,8 +29,6 @@ const REWIND_SECONDS = 10;
 const QUIET_AFTER_COMMAND_MS = 1_000;
 const QUIET_AFTER_LOAD_MS = 2_000;
 const BLOCKED_AFTER_MS = 3_000;
-
-type TitledPlayer = { getVideoData?: () => { title?: string } };
 
 /**
  * Player luôn chạy theo trạng thái của server. Để không tạo vòng lặp (nhận lệnh -> player phát event ->
@@ -43,6 +44,7 @@ export class Player {
   protected readonly room = inject(RoomSocket);
   private readonly call = inject(Call);
   private readonly viewing = inject(ViewingSettings);
+  private readonly uploads = inject(Uploads);
   protected readonly reactionChoices = REACTIONS;
 
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
@@ -80,14 +82,18 @@ export class Player {
       : 'Đang chỉnh cho khớp';
   });
 
-  private player?: YT.Player;
+  private readonly player = signal<VideoPlayer | undefined>(undefined);
+  /** Rỗng khi người dùng không chọn được, ví dụ với YouTube. */
+  protected readonly qualities = computed<Quality[]>(() => this.player()?.qualities() ?? []);
+  protected readonly autoQuality = AUTO_QUALITY;
+  private kind?: 'youtube' | 'upload';
   private ready = false;
   private loadedSeq = -1;
   private loadedVideoId = '';
   private hasPlayed = false;
   private quietUntil = 0;
   private waitingToPlaySince = 0;
-  private readonly corrector = new DriftCorrector();
+  private corrector = new DriftCorrector();
   private readonly ducker = new Ducker();
   /** Hệ số giảm tiếng hiện tại; âm lượng người dùng chọn không bị thay đổi. */
   private duckGain = 1;
@@ -96,19 +102,17 @@ export class Player {
 
   constructor() {
     const timer = setInterval(() => this.tick(), TICK_MS);
-    let destroyed = false;
     inject(DestroyRef).onDestroy(() => {
-      destroyed = true;
       clearInterval(timer);
       clearInterval(this.duckTimer);
-      this.player?.destroy();
+      this.player()?.destroy();
     });
 
     afterNextRender(() => {
-      loadYouTubeApi().then(
-        () => destroyed || this.createPlayer(),
-        () => this.error.set('Không tải được YouTube. Kiểm tra mạng hoặc tiện ích chặn quảng cáo.'),
-      );
+      const playback = this.room.playback();
+      if (playback) {
+        this.apply(playback);
+      }
     });
 
     effect(() => {
@@ -143,7 +147,7 @@ export class Player {
     const volume = Math.round(this.volume() * this.duckGain);
     if (this.ready && volume !== this.sentVolume) {
       this.sentVolume = volume;
-      this.player?.setVolume(volume);
+      this.player()?.setVolume(volume);
     }
   }
 
@@ -184,15 +188,15 @@ export class Player {
 
   protected setMuted(muted: boolean): void {
     this.muted.set(muted);
-    if (muted) {
-      this.player?.mute();
-    } else {
-      this.player?.unMute();
-    }
+    this.player()?.setMuted(muted);
   }
 
   protected fullscreen(): void {
-    void this.player?.getIframe().requestFullscreen();
+    this.player()?.fullscreen();
+  }
+
+  protected setQuality(id: number): void {
+    this.player()?.setQuality(id);
   }
 
   /** Cú click này cho trình duyệt phép phát video có tiếng. */
@@ -214,39 +218,50 @@ export class Player {
 
   // --- Player ---
 
-  private createPlayer(): void {
-    // API thay phần tử này bằng iframe, nên tạo riêng để Angular không quản lý nó.
-    const target = document.createElement('div');
-    this.frame().nativeElement.append(target);
-    this.player = new YT.Player(target, {
-      width: '100%',
-      height: '100%',
-      playerVars: {
-        // Nút điều khiển của app nằm dưới video, nên mọi thao tác tua đều đi qua server.
-        controls: 0,
-        disablekb: 1,
-        playsinline: 1,
-        rel: 0,
-        origin: location.origin,
-      },
-      events: {
-        onReady: () => {
-          this.ready = true;
-          this.applyVolume();
-          const playback = this.room.playback();
-          if (playback) {
-            this.apply(playback);
-          }
-        },
-        onStateChange: (event) => this.onStateChange(event.data),
-        onError: (event) => this.error.set(playerErrorMessage(event.data)),
-      },
-    });
+  /** Mỗi loại video một player; đổi loại thì bỏ player cũ. */
+  private createPlayer(kind: 'youtube' | 'upload'): void {
+    this.player()?.destroy();
+    this.kind = kind;
+    this.ready = false;
+    this.loadedVideoId = '';
+    this.error.set('');
+    // Mỗi loại player có độ trễ riêng khi tua, nên học lại từ đầu
+    this.corrector = new DriftCorrector();
+    const frame = this.frame().nativeElement;
+    const events = {
+      ready: () => this.onReady(),
+      stateChanged: (state: PlayerState) => this.onStateChange(state),
+      clicked: () => this.room.canControl() && this.togglePlay(),
+      failed: (message: string) => this.error.set(message),
+    };
+    this.player.set(
+      kind === 'youtube'
+        ? new YouTubePlayer(frame, events)
+        : new HlsPlayer(frame, events, (videoId) => this.uploads.findSource(videoId)),
+    );
+  }
+
+  private onReady(): void {
+    this.ready = true;
+    this.sentVolume = -1;
+    this.applyVolume();
+    if (this.muted()) {
+      this.player()?.setMuted(true);
+    }
+    const playback = this.room.playback();
+    if (playback) {
+      this.apply(playback);
+    }
   }
 
   /** Đưa player về đúng trạng thái server vừa gửi. */
   private apply(playback: Playback): void {
-    if (!this.player || !this.ready) {
+    const kind = isUpload(playback.videoId) ? 'upload' : 'youtube';
+    if (kind !== this.kind) {
+      this.createPlayer(kind);
+    }
+    if (!this.ready) {
+      // Player sẽ gọi lại khi sẵn sàng
       return;
     }
     // So cả videoId, vì seq bắt đầu lại từ 1 khi server khởi động lại.
@@ -267,26 +282,24 @@ export class Player {
     this.needsClick.set(false);
     this.duration.set(0);
     this.quiet(QUIET_AFTER_LOAD_MS);
-    if (playback.playing) {
+    // Video tải lên mở lần đầu chậm hơn tua nhiều, nên không học độ trễ từ lúc mở
+    if (playback.playing && this.kind === 'youtube') {
       this.corrector.onSeek();
-      this.player?.loadVideoById({
-        videoId: playback.videoId,
-        startSeconds: target + this.corrector.lead,
-      });
-    } else {
-      this.player?.cueVideoById({ videoId: playback.videoId, startSeconds: target });
     }
+    const lead = playback.playing ? this.corrector.lead : 0;
+    this.player()?.load(playback.videoId, target + lead, playback.playing);
   }
 
   private enforce(): void {
     const playback = this.room.playback();
-    if (!this.player || !this.ready || !playback || this.error()) {
+    const player = this.player();
+    if (!player || !this.ready || !playback || this.error()) {
       return;
     }
-    const state = this.player.getPlayerState();
+    const state = player.state;
     const target = expectedPosition(playback, this.room.clock.now());
-    const isActive = state === PlayerState.playing || state === PlayerState.buffering;
-    const isOff = Math.abs((this.player.getCurrentTime() ?? 0) - target) > DRIFT_THRESHOLD_SECONDS;
+    const isActive = state === 'playing' || state === 'buffering';
+    const isOff = Math.abs(player.currentTime - target) > DRIFT_THRESHOLD_SECONDS;
     this.quiet(QUIET_AFTER_COMMAND_MS);
 
     if (playback.playing) {
@@ -294,33 +307,31 @@ export class Player {
         this.seekWhilePlaying(target);
       }
       if (!isActive) {
-        this.player.playVideo();
+        player.play();
       }
-    } else if (isActive || state === PlayerState.paused) {
+    } else if (isActive || state === 'paused') {
       if (isActive) {
-        this.player.pauseVideo();
+        player.pause();
       }
       if (isOff) {
-        this.player.seekTo(target, true);
+        player.seek(target);
       }
-    } else if (state === PlayerState.cued || state === PlayerState.ended) {
-      // seekTo khi video chưa phát sẽ tự phát, nên cue lại ở vị trí mới.
-      if (!this.isPastEnd(target)) {
-        this.player.cueVideoById({ videoId: playback.videoId, startSeconds: target });
-      }
+    } else if (!this.isPastEnd(target)) {
+      // Với YouTube, tua khi video chưa phát sẽ tự phát, nên mở lại ở vị trí mới.
+      player.load(playback.videoId, target, false);
     }
   }
 
-  private onStateChange(state: number): void {
+  private onStateChange(state: PlayerState): void {
     const playback = this.room.playback();
     if (!playback || playback.seq !== this.loadedSeq) {
       return;
     }
-    if (state === PlayerState.playing) {
+    if (state === 'playing') {
       this.hasPlayed = true;
       this.needsClick.set(false);
     }
-    if (state === PlayerState.ended) {
+    if (state === 'ended') {
       if (playback.playing && this.room.canControl()) {
         this.room.send({ type: 'ended', seq: playback.seq });
       }
@@ -331,14 +342,14 @@ export class Player {
     }
 
     // Tới đây, khác với server nghĩa là người dùng bấm thẳng vào video.
-    const pressedPlay = state === PlayerState.playing && !playback.playing;
+    const pressedPlay = state === 'playing' && !playback.playing;
     const pressedPause =
-      state === PlayerState.paused &&
+      state === 'paused' &&
       playback.playing &&
       this.hasPlayed &&
       // Trình duyệt mobile tự dừng video khi tab bị ẩn; việc đó không nên dừng cả phòng.
       !document.hidden &&
-      !this.isPastEnd((this.player?.getCurrentTime() ?? 0) + 1);
+      !this.isPastEnd((this.player()?.currentTime ?? 0) + 1);
     if (!pressedPlay && !pressedPause) {
       return;
     }
@@ -353,28 +364,28 @@ export class Player {
   /** Cập nhật thanh thời gian và sửa độ lệch dần xuất hiện, ví dụ sau buffering hoặc quảng cáo. */
   private tick(): void {
     const playback = this.room.playback();
-    if (!this.player || !this.ready || !playback || this.error()) {
+    const player = this.player();
+    if (!player || !this.ready || !playback || this.error()) {
       this.drift.set(null);
       return;
     }
     const now = performance.now();
-    const state = this.player.getPlayerState();
+    const state = player.state;
     const target = expectedPosition(playback, this.room.clock.now());
-    this.duration.set(this.player.getDuration() || 0);
-    // getVideoData không có trong tài liệu chính thức, nên phải chịu được khi nó biến mất.
-    this.videoTitle.set((this.player as TitledPlayer).getVideoData?.()?.title ?? '');
+    this.duration.set(player.duration);
+    this.videoTitle.set(player.title);
 
-    if (state !== PlayerState.playing) {
+    if (state !== 'playing') {
       this.drift.set(null);
       this.position.set(this.isPastEnd(target) ? this.duration() : target);
     }
-    if (state === PlayerState.playing || !playback.playing) {
+    if (state === 'playing' || !playback.playing) {
       this.waitingToPlaySince = 0;
     }
-    if (state === PlayerState.playing && playback.playing) {
-      const drift = this.player.getCurrentTime() - target;
+    if (state === 'playing' && playback.playing) {
+      const drift = player.currentTime - target;
       this.drift.set(drift);
-      this.position.set(this.player.getCurrentTime());
+      this.position.set(player.currentTime);
       if (
         now >= this.quietUntil &&
         !this.isPastEnd(target) &&
@@ -390,10 +401,10 @@ export class Player {
     }
 
     if (!playback.playing) {
-      if (state === PlayerState.playing) {
+      if (state === 'playing') {
         this.enforce();
       }
-    } else if (state !== PlayerState.buffering && state !== PlayerState.ended) {
+    } else if (state !== 'buffering' && state !== 'ended') {
       this.waitingToPlaySince ||= now;
       if (now - this.waitingToPlaySince > BLOCKED_AFTER_MS) {
         this.needsClick.set(true);
@@ -405,7 +416,7 @@ export class Player {
 
   private seekWhilePlaying(target: number): void {
     this.corrector.onSeek();
-    this.player?.seekTo(target + this.corrector.lead, true);
+    this.player()?.seek(target + this.corrector.lead);
   }
 
   private isPastEnd(position: number): boolean {

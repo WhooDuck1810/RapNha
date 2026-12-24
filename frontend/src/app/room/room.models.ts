@@ -56,6 +56,7 @@ export type ClientMessage =
   | { type: 'play' | 'pause' | 'next' | 'ended'; seq: number }
   | { type: 'seek'; seq: number; position: number }
   | { type: 'queueAdd'; url: string }
+  | { type: 'queueAddUpload'; uploadId: string }
   | { type: 'queueRemove'; id: string }
   | { type: 'vote'; id: string; up: boolean }
   | { type: 'chat'; text: string }

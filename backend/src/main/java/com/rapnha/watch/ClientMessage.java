@@ -1,10 +1,13 @@
 package com.rapnha.watch;
 
+import java.util.UUID;
+
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /** Các message client được phép gửi. Trường "type" trong JSON quyết định record nào được tạo. */
@@ -17,6 +20,7 @@ import jakarta.validation.constraints.Size;
 		@JsonSubTypes.Type(value = ClientMessage.Next.class, name = "next"),
 		@JsonSubTypes.Type(value = ClientMessage.Ended.class, name = "ended"),
 		@JsonSubTypes.Type(value = ClientMessage.QueueAdd.class, name = "queueAdd"),
+		@JsonSubTypes.Type(value = ClientMessage.QueueAddUpload.class, name = "queueAddUpload"),
 		@JsonSubTypes.Type(value = ClientMessage.QueueRemove.class, name = "queueRemove"),
 		@JsonSubTypes.Type(value = ClientMessage.Vote.class, name = "vote"),
 		@JsonSubTypes.Type(value = ClientMessage.Chat.class, name = "chat"),
@@ -54,6 +58,9 @@ public sealed interface ClientMessage {
 
 	record QueueAdd(@NotBlank(message = "Bạn chưa dán link YouTube.") @Size(max = 500,
 			message = "Link quá dài.") String url) implements ClientMessage {
+	}
+
+	record QueueAddUpload(@NotNull UUID uploadId) implements ClientMessage {
 	}
 
 	record QueueRemove(@NotBlank @Size(max = 40) String id) implements ClientMessage {

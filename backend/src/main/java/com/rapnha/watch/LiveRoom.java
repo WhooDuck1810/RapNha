@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import com.rapnha.token.SecretToken;
 import com.rapnha.room.InvalidVideoLinkException;
 import com.rapnha.room.YouTubeLinkParser;
+import com.rapnha.upload.UploadedVideoId;
 
 /**
  * Trạng thái đang diễn ra của một phòng, nằm trong bộ nhớ và được lưu định kỳ. Mọi method public đều synchronized,
@@ -161,8 +162,21 @@ public class LiveRoom {
 		return member.toView();
 	}
 
-	public synchronized boolean hasMember(String token) {
-		return findByToken(token) != null;
+	public synchronized Optional<MemberView> findMember(String token) {
+		return Optional.ofNullable(findByToken(token)).map(Member::toView);
+	}
+
+	public synchronized Optional<MemberView> findMemberByTicket(String ticket) {
+		return members.stream().filter((m) -> watchTicket(m.tokenHash).equals(ticket)).findFirst().map(Member::toView);
+	}
+
+	/** Suy ra từ hash của token ghế, nên không cần lưu thêm và vẫn đúng sau khi backend khởi động lại. */
+	static String watchTicket(String tokenHash) {
+		return SecretToken.hash("watch:" + tokenHash);
+	}
+
+	public synchronized boolean uses(String videoId) {
+		return playback.videoId().equals(videoId) || queue.stream().anyMatch((item) -> item.videoId().equals(videoId));
 	}
 
 	public synchronized Set<String> memberIds() {
@@ -221,7 +235,9 @@ public class LiveRoom {
 				playNext(now);
 			});
 			case ClientMessage.Ended m -> control(member, m.seq(), () -> onEnded(now));
-			case ClientMessage.QueueAdd m -> addToQueue(member, m.url(), now);
+			case ClientMessage.QueueAdd m -> addToQueue(member, parseLink(m.url()), now);
+			// WatchSocketHandler đã kiểm tra video này thuộc về phòng và xem được
+			case ClientMessage.QueueAddUpload m -> addToQueue(member, UploadedVideoId.of(m.uploadId()), now);
 			case ClientMessage.QueueRemove m -> removeFromQueue(m.id());
 			case ClientMessage.Vote m -> vote(member, m.id(), m.up());
 			case ClientMessage.Chat m -> postChat(member, m.text(), now);
@@ -282,14 +298,16 @@ public class LiveRoom {
 		}
 	}
 
-	private void addToQueue(Member member, String url, long now) {
-		String videoId;
+	private static String parseLink(String url) {
 		try {
-			videoId = YouTubeLinkParser.parseVideoId(url).orElseThrow(InvalidVideoLinkException::new);
+			return YouTubeLinkParser.parseVideoId(url).orElseThrow(InvalidVideoLinkException::new);
 		}
 		catch (InvalidVideoLinkException ex) {
 			throw WatchException.of("INVALID_LINK", ex.getMessage());
 		}
+	}
+
+	private void addToQueue(Member member, String videoId, long now) {
 		if (queue.size() >= MAX_QUEUE) {
 			throw WatchException.of("QUEUE_FULL", "Hàng đợi tối đa " + MAX_QUEUE + " video.");
 		}

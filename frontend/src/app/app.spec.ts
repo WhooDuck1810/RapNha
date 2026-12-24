@@ -24,7 +24,9 @@ describe('Trang chủ', () => {
 
   /** Auth và FeatureService cùng hỏi server đang bật tính năng nào. */
   const answerFeatures = (login: boolean) =>
-    http.match('/api/features').forEach((r) => r.flush({ youTubeSearch: false, login }));
+    http
+      .match('/api/features')
+      .forEach((r) => r.flush({ youTubeSearch: false, login, upload: false }));
 
   it('ẩn phần đăng nhập khi server chưa có key Google', async () => {
     http.expectOne('/api/health').flush({ status: 'UP', database: 'UP' });

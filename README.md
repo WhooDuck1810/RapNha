@@ -2,7 +2,7 @@
 
 Web app riêng tư để xem YouTube cùng bạn bè: đồng bộ video, chat, reaction và video call tối đa 6 người.
 
-Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng, video call, vote video tiếp theo, tìm YouTube trong app, tự giảm tiếng phim khi có người nói, chế độ tiết kiệm cho máy yếu, đăng nhập Google và lịch sử xem.
+Hiện đã có: tạo phòng bằng link YouTube, vào phòng bằng mã vé 6 ký tự, đồng bộ phát/dừng/tua, chat, reaction, hàng đợi video, khoá điều khiển, mời người ra khỏi phòng, video call, vote video tiếp theo, tìm YouTube trong app, tự giảm tiếng phim khi có người nói, chế độ tiết kiệm cho máy yếu, đăng nhập Google, lịch sử xem, và xem chung video tải từ máy lên.
 
 ## Phòng xem hoạt động thế nào
 
@@ -52,6 +52,24 @@ App chỉ lưu mã người dùng Google, tên và link ảnh đại diện, kh�
 
 Code chính nằm ở `backend/src/main/java/com/rapnha/account/` và `frontend/src/app/account/`.
 
+## Video tải lên
+
+Vào tab Hàng đợi, bấm "Tải video từ máy lên". Khi convert xong thì thêm vào hàng đợi, và video được đồng bộ như video YouTube.
+
+1. Trình duyệt khai tên và dung lượng trước. Backend kiểm tra giới hạn rồi mới nhận file, và ghi thẳng xuống ổ đĩa.
+2. Bảng `uploaded_video` trong PostgreSQL cũng là hàng đợi convert. Mỗi lúc chỉ convert một video; có thể huỷ hoặc thử lại. Backend tắt giữa chừng thì lần sau convert lại từ đầu.
+3. `ffprobe` đọc nội dung thật của file, không tin đuôi file. Sau đó `ffmpeg` tạo HLS với các mức 360p, 720p, 1080p, 2160p, và không bao giờ phóng to.
+4. FFmpeg chạy trong container không có mạng, giới hạn CPU và bộ nhớ, và chỉ thấy đúng file đang xử lý. File được đặt tên bằng id ngẫu nhiên.
+5. Trình duyệt phát bằng hls.js, chỉ tải khi cần. Trình duyệt không có MediaSource thì dùng HLS có sẵn.
+
+Chỉ người đang ngồi trong phòng tải được playlist và các đoạn video. Rời phòng hoặc bị mời ra thì link hết hiệu lực ngay.
+
+Video nằm trong thư mục `data/` (không được commit). **Video 4K dài chiếm rất nhiều chỗ**, nên hãy đặt `UPLOAD_DIR` sang ổ đĩa rộng, ví dụ `D:/RapNhaData`. Các giới hạn nằm trong `.env`. Bản convert lỗi được xoá sau 1 ngày, còn video đã convert xong được giữ đến khi người tải lên hoặc chủ phòng xoá.
+
+Muốn chuyển sang S3 thì viết thêm một class cho interface `VideoStorage`. Code chính nằm ở `backend/src/main/java/com/rapnha/upload/` và `frontend/src/app/room/uploads/`.
+
+Phần đồng bộ trong `player.ts` chỉ làm việc với interface `VideoPlayer`; `youtube-player.ts` và `hls-player.ts` là hai bản cài đặt.
+
 ## Tuỳ chọn xem của từng người
 
 Hai tuỳ chọn này nằm trong nút cài đặt cạnh nút camera, chỉ áp dụng cho máy của người bật:
@@ -64,6 +82,7 @@ Hai tuỳ chọn này nằm trong nút cài đặt cạnh nút camera, chỉ áp
 - `backend/`: Spring Boot 4, Java 21, Flyway, PostgreSQL
 - `frontend/`: Angular 22 (standalone components, signals)
 - `docker-compose.yml`: PostgreSQL và LiveKit dev server
+- FFmpeg chạy bằng image `mwader/static-ffmpeg`, được tải tự động ở lần convert đầu tiên
 
 ## Cần cài trước
 

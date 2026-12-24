@@ -11,12 +11,13 @@ import { RoomSocket } from './room-socket';
 import { RoomStorage } from './room-storage';
 import { Seats } from './seats/seats';
 import { SidePanel } from './side-panel/side-panel';
+import { Uploads } from './uploads/uploads';
 
 @Component({
   selector: 'app-room',
   imports: [CallPanel, Lobby, Player, RouterLink, Seats, SidePanel],
   // Mỗi trang phòng có kết nối riêng, tự đóng khi rời trang.
-  providers: [RoomSocket, Call],
+  providers: [RoomSocket, Call, Uploads],
   templateUrl: './room.html',
   styleUrl: './room.css',
 })

@@ -1,6 +1,7 @@
 package com.rapnha.watch;
 
 import java.io.IOException;
+import java.util.UUID;
 
 import com.rapnha.ratelimit.TokenBucket;
 import org.slf4j.Logger;
@@ -47,6 +48,8 @@ class ClientConnection implements MessageSender {
 	volatile String memberId;
 
 	volatile String roomCode;
+
+	volatile UUID roomId;
 
 	ClientConnection(WebSocketSession session, JsonMapper jsonMapper, long now) {
 		// Decorator cho phép nhiều thread gửi an toàn và cắt client nhận quá chậm.

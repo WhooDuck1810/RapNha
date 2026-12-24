@@ -45,6 +45,16 @@ rapnha:
   youtube:
     api-url: ${YOUTUBE_API_URL:https://www.googleapis.com/youtube/v3}
     api-key: ${YOUTUBE_API_KEY:}
+  # Video tải lên, convert bằng FFmpeg trong container nên cần Docker đang chạy.
+  upload:
+    enabled: ${UPLOAD_ENABLED:true}
+    dir: ${UPLOAD_DIR:../data}
+    max-file-size: ${UPLOAD_MAX_FILE_SIZE:2GB}
+    max-total-size: ${UPLOAD_MAX_TOTAL_SIZE:6GB}
+    min-free-space: ${UPLOAD_MIN_FREE_SPACE:4GB}
+    ffmpeg-image: ${FFMPEG_IMAGE:mwader/static-ffmpeg:8.1}
+    cpus: ${CONVERT_CPUS:0}
+    memory: ${CONVERT_MEMORY:3g}
   livekit:
     url: ${LIVEKIT_URL:ws://localhost:7880}
     api-url: ${LIVEKIT_API_URL:http://127.0.0.1:7880}

@@ -17,16 +17,6 @@ export function loadYouTubeApi(): Promise<void> {
   return apiReady;
 }
 
-/** Giá trị của YT.PlayerState, để dùng được trước khi API tải xong. */
-export const PlayerState = {
-  unstarted: -1,
-  ended: 0,
-  playing: 1,
-  paused: 2,
-  buffering: 3,
-  cued: 5,
-} as const;
-
 export function playerErrorMessage(code: number): string {
   switch (code) {
     case 101:

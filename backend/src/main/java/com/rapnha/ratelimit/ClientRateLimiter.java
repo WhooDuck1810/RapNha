@@ -23,7 +23,12 @@ public class ClientRateLimiter {
 
 		YOUTUBE_TITLES(20, 0.5),
 
-		REFRESH_LOGIN(20, 0.5);
+		REFRESH_LOGIN(20, 0.5),
+
+		CREATE_UPLOAD(10, 0.1),
+
+		/** Giao diện hỏi lại mỗi 2 giây khi đang convert. */
+		LIST_UPLOADS(60, 5);
 
 		private final double capacity;
 

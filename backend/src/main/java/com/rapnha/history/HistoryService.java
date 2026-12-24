@@ -4,12 +4,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import com.rapnha.account.AccountService;
 import com.rapnha.room.Room;
+import com.rapnha.upload.UploadedVideoId;
+import com.rapnha.upload.UploadedVideoRepository;
 import com.rapnha.youtube.YouTubeService;
 
 import org.springframework.data.domain.Limit;
@@ -34,17 +37,21 @@ public class HistoryService {
 
 	private final YouTubeService youTube;
 
-	HistoryService(HistoryRepository entries, AccountService accounts, YouTubeService youTube) {
+	private final UploadedVideoRepository uploads;
+
+	HistoryService(HistoryRepository entries, AccountService accounts, YouTubeService youTube,
+			UploadedVideoRepository uploads) {
 		this.entries = entries;
 		this.accounts = accounts;
 		this.youTube = youTube;
+		this.uploads = uploads;
 	}
 
 	public record HistoryView(UUID id, String roomCode, String roomName, Instant joinedAt, Instant lastSeenAt,
 			List<HistoryVideo> videos, List<String> companions) {
 	}
 
-	/** @param title null nếu YouTube không cho biết tên */
+	/** @param title null nếu YouTube không cho biết tên, hoặc video tải lên đã bị xoá */
 	public record HistoryVideo(String videoId, String title) {
 	}
 
@@ -68,14 +75,22 @@ public class HistoryService {
 	public List<HistoryView> list(UUID accountId) {
 		List<HistoryEntry> found = entries.findByAccountIdOrderByLastSeenAtDesc(accountId,
 				Limit.of(MAX_ENTRIES_SHOWN));
-		Map<String, String> titles = youTube
-			.titles(found.stream().flatMap((entry) -> entry.getVideoIds().stream()).toList());
+		Map<String, String> titles = titles(found.stream().flatMap((e) -> e.getVideoIds().stream()).distinct().toList());
 		return found.stream()
 			.map((entry) -> new HistoryView(entry.getId(), entry.getRoom().getCode(), entry.getRoom().getName(),
 					entry.getJoinedAt(), entry.getLastSeenAt(),
 					entry.getVideoIds().stream().map((id) -> new HistoryVideo(id, titles.get(id))).toList(),
 					entry.getCompanions()))
 			.toList();
+	}
+
+	private Map<String, String> titles(List<String> videoIds) {
+		List<UUID> uploadIds = videoIds.stream().flatMap((id) -> UploadedVideoId.parse(id).stream()).toList();
+		Map<String, String> titles = new HashMap<>(
+				youTube.titles(videoIds.stream().filter((id) -> UploadedVideoId.parse(id).isEmpty()).toList()));
+		uploads.findAllById(uploadIds)
+			.forEach((video) -> titles.put(UploadedVideoId.of(video.getId()), video.getTitle()));
+		return titles;
 	}
 
 	@Transactional

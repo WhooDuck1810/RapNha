@@ -11,6 +11,7 @@ import com.rapnha.call.CallService;
 import com.rapnha.ratelimit.ClientRateLimiter;
 import com.rapnha.ratelimit.ClientRateLimiter.Limit;
 import com.rapnha.room.RoomNotFoundException;
+import com.rapnha.upload.UploadService;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import tools.jackson.core.JacksonException;
@@ -42,6 +43,8 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 
 	private final AccessTokens accessTokens;
 
+	private final UploadService uploads;
+
 	private final ClientRateLimiter rateLimiter;
 
 	private final JsonMapper jsonMapper;
@@ -51,10 +54,11 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 	private final Clock clock;
 
 	public WatchSocketHandler(LiveRoomRegistry registry, CallService callService, AccessTokens accessTokens,
-			ClientRateLimiter rateLimiter, JsonMapper jsonMapper, Validator validator, Clock clock) {
+			UploadService uploads, ClientRateLimiter rateLimiter, JsonMapper jsonMapper, Validator validator, Clock clock) {
 		this.registry = registry;
 		this.callService = callService;
 		this.accessTokens = accessTokens;
+		this.uploads = uploads;
 		this.rateLimiter = rateLimiter;
 		this.jsonMapper = jsonMapper;
 		this.validator = validator;
@@ -116,6 +120,10 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 			sendCallToken(connection);
 		}
 		else if (connection.room != null) {
+			if (message instanceof ClientMessage.QueueAddUpload add
+					&& !uploads.isReady(connection.roomId, add.uploadId())) {
+				throw WatchException.of("UPLOAD_NOT_READY", "Video này chưa sẵn sàng hoặc đã bị xoá.");
+			}
 			connection.room.handle(connection.memberId, message, now);
 		}
 		else if (message instanceof ClientMessage.Join join) {
@@ -138,6 +146,7 @@ public class WatchSocketHandler extends TextWebSocketHandler {
 		UUID accountId = accessTokens.accountId(join.accessToken()).orElse(null);
 		connection.memberId = entry.liveRoom().join(join, accountId, connection, now);
 		connection.roomCode = entry.room().getCode();
+		connection.roomId = entry.room().getId();
 		connection.room = entry.liveRoom();
 	}
 
